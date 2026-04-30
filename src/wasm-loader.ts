@@ -26,10 +26,12 @@ export async function loadCompiler(options: LoadOptions): Promise<CompilerHandle
   // (tsup/esbuild/vite) cannot rewrite it into a static module reference.
   const shimUrl = new URL(`./${fileName.replace('_bg.wasm', '.js')}`, import.meta.url);
   const shimSpecifier = shimUrl.href;
-  const dynamicImport = new Function('s', 'return import(s)') as (
+  const dynamicImport = new Function('s', 'return import(s)') as <T = unknown>(
     s: string,
-  ) => Promise<{ default: (input?: unknown) => Promise<unknown> }>;
-  const shim = await dynamicImport(shimSpecifier);
+  ) => Promise<T>;
+  const shim = await dynamicImport<{ default: (input?: unknown) => Promise<unknown> }>(
+    shimSpecifier,
+  );
 
   // Browser hosts can hand the URL straight to wasm-bindgen, which `fetch`es it.
   // Node hosts (where `fetch` cannot resolve `file://`) need the raw bytes
@@ -40,10 +42,10 @@ export async function loadCompiler(options: LoadOptions): Promise<CompilerHandle
     (typeof located === 'string' && located.startsWith('file:')) ||
     (located instanceof URL && located.protocol === 'file:');
   if (isFileUrl && typeof process !== 'undefined' && process.versions?.node) {
-    const { readFile } = await dynamicImport('node:fs/promises');
-    initInput = await (readFile as (p: URL | string) => Promise<Uint8Array>)(
-      located as URL | string,
-    );
+    const { readFile } = await dynamicImport<{
+      readFile: (p: URL | string) => Promise<Uint8Array>;
+    }>('node:fs/promises');
+    initInput = await readFile(located as URL | string);
   }
 
   await shim.default(initInput);
