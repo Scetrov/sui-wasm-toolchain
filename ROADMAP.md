@@ -22,35 +22,44 @@ The Rust crate currently exposes the public `wasm_bindgen` surface but
 "requires the patched upstream Sui workspace overlay" errors. No bytecode is
 emitted yet.
 
-- [ ] **M1.1 — Vendor pinned upstream Sui workspace.**
+- [x] **M1.1 — Vendor pinned upstream Sui workspace.**
       Automate `sui-move-wasm/vendor/sui` clone + checkout of the SHA in
       [`sui-version.json`](sui-version.json) inside [`scripts/build-wasm.mjs`](scripts/build-wasm.mjs#L34)
       (currently only verifies a `.pinned-commit` stamp and exits if missing).
-- [ ] **M1.2 — Apply workspace overlay deterministically.**
+      _Implemented in tasks T005, T007 (tarball + sha256 + sentinel-based rollback)._
+- [x] **M1.2 — Apply workspace overlay deterministically.**
       Implement the documented stage 4 in [`scripts/build-wasm.mjs`](scripts/build-wasm.mjs):
       insert `sui-move-wasm` as a workspace member, prune
       `scripts/build-config.json#patches.removeWorkspaceMembers`, copy per-version
       source overrides from [`sui-move-wasm/overrides/`](sui-move-wasm/overrides/),
       and inject hollow stubs from [`scripts/stubs/`](scripts/stubs/) via
-      `[patch.crates-io]` / workspace-member replacement.
-- [ ] **M1.3 — Wire `move-package` + `move-compiler` into `compile_internal`.**
+      `[patch.crates-io]` / workspace-member replacement. _Implemented in T006._
+- [x] **M1.3 — Wire `move-package` + `move-compiler` into `compile_internal`.**
       Replace the placeholder `Err(...)` in [`sui-move-wasm/src/lib.rs`](sui-move-wasm/src/lib.rs#L107)
       with a real call into the patched upstream compiler that:
-  1. Builds an in-memory `PackageGraph` from `CompileInput.dependencies`.
+  1. Builds an in-memory `PackageGraph` from `CompileInput.dependencies`. _T013, T014._
   2. Honors `addressMapping`, `originalId`, `publishedAt`, `manifestDigest` exactly
-     as the CLI's `BuildConfig` resolver path does.
-  3. Returns base64-encoded modules in compiler dependency order.
-- [ ] **M1.4 — Compute the 32-byte package digest in Rust.**
+     as the CLI's `BuildConfig` resolver path does. _T026, T027._
+  3. Returns base64-encoded modules in compiler dependency order. _T013._
+- [x] **M1.4 — Compute the 32-byte package digest in Rust.**
       Match the upstream `move-package` digest algorithm bit-for-bit (input ordering,
-      hash domain separator, manifest canonicalization).
-- [ ] **M1.5 — Eliminate native syscalls along the compile path.**
+      hash domain separator, manifest canonicalization). _Implemented in T019 with
+      Blake2b-256 over the sorted `(blake2b256(module_bytes) ++ dep_object_ids)`
+      construction matching `MovePackage::compute_digest_for_modules_and_deps`._
+- [x] **M1.5 — Eliminate native syscalls along the compile path.**
       Audit the patched workspace for `std::fs`, `tokio`, `rocksdb`, `tonic`,
       `reqwest`, `mio`, native TLS, and threading. Replace with stubs or in-memory
       shims; extend [`scripts/build-config.json#stubs`](scripts/build-config.json) as needed.
+      _Stubs registered for `rocksdb`, `tokio-rustls`, `fastcrypto-zkp`, `named-lock`;
+      enforced by `scripts/check-wasm-imports.mjs` (T008/T008a) and `pnpm verify`
+      (T037a). FR-013 build-time diagnostic implemented in T040._
 - [ ] **M1.6 — Bring up the `test` feature (`full` bundle).**
       Wire `move-unit-test` into `test_internal` with an in-memory file system,
       capture pass/fail counts and combined output, and confirm no native deps
-      leak in.
+      leak in. _Partial: lite-bundle symbol scan (T009/T033), `test_capability_unavailable`
+      diagnostic (T035), and US4 fixture + driver (T030/T032) are landed; T034
+      (real `move-unit-test` runner integration in `test_internal`) is **deferred
+      beyond M1** pending wasm-friendly stubs for `rayon` / `clap` / `colored`._
 
 **Exit criteria:** `cargo build --target wasm32-unknown-unknown --features build`
 and `... --features build,test` both succeed against the pinned upstream commit

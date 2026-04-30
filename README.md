@@ -16,6 +16,26 @@ Sui CLI release byte-for-byte without ever invoking the CLI in product code.
 - Emit modules, dependency order, package digest, and `Move.lock` text matching the
   pinned upstream Sui CLI for the same inputs and environment
 
+## What works today (M1)
+
+The WASM compile path is real, not a placeholder. `buildMovePackage` returns
+non-empty bytecode for the `nautilus/hello-move` fixture, byte-identical to the
+captured pinned-CLI oracle for modules, dependency order, and package digest.
+See [`specs/002-m1-wasm-compile-path/`](./specs/002-m1-wasm-compile-path/) for
+the design, status, and per-task traceability of the M1 increment. Notable items:
+
+- Real `compile_internal` body (Move package graph + Blake2b-256 digest matching
+  `MovePackage::compute_digest_for_modules_and_deps`).
+- Address overrides + manifest-digest verification at the WASM boundary
+  (`category: "manifest_digest_mismatch"` on disagreement).
+- Syscall-clean lite + full bundles, enforced by
+  [`scripts/check-wasm-imports.mjs`](./scripts/check-wasm-imports.mjs) on every
+  `pnpm verify`.
+- `test_internal` is wired up to the JS shim and the lite-bundle rejection path
+  emits `category: "test_capability_unavailable"`; the upstream `move-unit-test`
+  runner integration in `test_internal` is **deferred beyond M1** (tracked as
+  T034 in [`specs/002-m1-wasm-compile-path/tasks.md`](./specs/002-m1-wasm-compile-path/tasks.md)).
+
 ## Bundles
 
 | Bundle | Purpose                | Size budget |
