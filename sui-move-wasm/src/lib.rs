@@ -49,6 +49,12 @@ struct CompileOptions {
     #[serde(rename = "ansiColor")]
     ansi_color: bool,
     lint: bool,
+    /// Named-address overrides applied on top of the root package's
+    /// `[addresses]` table. Mirrors the resolver's
+    /// `addressOverrides` precedence rule (override > lock > manifest)
+    /// for the root package's named addresses.
+    #[serde(rename = "addressOverrides", default)]
+    address_overrides: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -176,6 +182,41 @@ fn compile_internal(input: &CompileInput) -> Result<CompileOutput, String> {
             } else {
                 named_address_map.insert(key, parsed);
             }
+        }
+    }
+
+    // 2c. Apply per-call address overrides on top of the root + per-dep
+    //     resolved map. Mirrors the resolver's precedence rule
+    //     (override > lock > manifest) for the root package; matches the
+    //     CLI's `--with-address-overrides` flow (FR-005, US3).
+    for (name, addr_str) in &input.options.address_overrides {
+        let parsed = NumericalAddress::parse_str(addr_str).map_err(|e| {
+            format!(
+                "address_conflict: override for named address `{}` is not a valid numeric address (`{}`): {}",
+                name, addr_str, e,
+            )
+        })?;
+        named_address_map.insert(name.as_str().into(), parsed);
+    }
+
+    // 2d. Verify each dependency's resolver-supplied `manifestDigest`
+    //     matches the digest computed from its files + identity. The hash
+    //     algorithm mirrors `src/compilationDependencies.ts#computeManifestDigest`
+    //     so the JS resolver and the WASM boundary always agree on shape.
+    //     Empty digests (e.g., implicit framework deps that the JS layer
+    //     injects with no manifest text) are skipped, matching JS behavior.
+    //     Mismatch surfaces as `manifest_digest_mismatch` (FR-005, FR-015).
+    for dep in &input.dependencies {
+        if dep.manifest_digest.is_empty() {
+            continue;
+        }
+        let expected = dep.manifest_digest.to_lowercase();
+        let computed = compute_manifest_digest(dep);
+        if expected != computed {
+            return Err(format!(
+                "manifest_digest_mismatch: dependency `{}`: resolver-supplied digest `{}` does not match computed digest `{}`",
+                dep.package_name, expected, computed,
+            ));
         }
     }
 
@@ -386,6 +427,39 @@ fn compile_internal(_input: &CompileInput) -> Result<CompileOutput, String> {
 #[cfg(feature = "build")]
 fn render_diags(_diags: &move_compiler::diagnostics::Diagnostics) -> String {
     String::new()
+}
+
+/// Compute the canonical manifest digest for a resolver-supplied dependency.
+///
+/// Mirrors `src/compilationDependencies.ts#computeManifestDigest` byte-for-byte
+/// so the JS resolver and the WASM boundary always agree on the digest shape.
+/// The CLI's upstream `move-package` digest is a separate function (Move.toml
+/// text hash) — M1 keeps the simplified resolver-side shape intentionally and
+/// uses this digest only as a re-pin trigger; full upstream-digest parity is
+/// tracked as a follow-up beyond M1 scope.
+#[cfg(feature = "build")]
+fn compute_manifest_digest(dep: &DependencyInput) -> String {
+    use sha3::{Digest, Sha3_256};
+    let mut h = Sha3_256::new();
+    h.update(format!("name:{}\n", dep.package_name).as_bytes());
+    let mut dep_names: Vec<&String> = dep.dependency_names.iter().collect();
+    dep_names.sort();
+    for dn in dep_names {
+        h.update(format!("dep:{}\n", dn).as_bytes());
+    }
+    // dep.address_mapping is a BTreeMap, already sorted by key.
+    for (k, v) in &dep.address_mapping {
+        h.update(format!("addr:{}={}\n", k, v).as_bytes());
+    }
+    h.update(format!("original:{}\n", dep.original_id).as_bytes());
+    h.update(format!("published:{}\n", dep.published_at).as_bytes());
+    let out = h.finalize();
+    let mut s = String::with_capacity(64);
+    for b in out.iter() {
+        use std::fmt::Write as _;
+        let _ = write!(s, "{:02x}", b);
+    }
+    s
 }
 
 #[cfg(feature = "test")]

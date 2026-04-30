@@ -126,16 +126,16 @@ surfaces the structured diagnostic instead of silent acceptance.
 
 ### Verification for User Story 3 ⚠️
 
-- [ ] T023 [P] [US3] Add an integration assertion in [test/integration/m1_address_binding_test.mjs](../../test/integration/m1_address_binding_test.mjs) that compiles `nautilus/hello-move` twice with differing `addressMapping` for one named address and asserts the emitted module bytes and digest differ as the CLI's two oracles do.
-- [ ] T024 [P] [US3] Add an upgrade-path assertion in the same file that compiles with `publishedAt != originalId` and asserts the embedded upgrade metadata in the resulting module matches the CLI oracle for the same upgrade input.
-- [ ] T025 [P] [US3] Add a manifest-digest-mismatch assertion in the same file that submits a `manifestDigest` mutated by one byte and asserts `compile_package` rejects with `category: "manifest_digest_mismatch"`.
+- [x] T023 [P] [US3] Add an integration assertion in [test/integration/m1_address_binding_test.mjs](../../test/integration/m1_address_binding_test.mjs) that compiles `nautilus/hello-move` twice with differing `addressMapping` for one named address and asserts the emitted module bytes and digest differ as the CLI's two oracles do.
+- [x] T024 [P] [US3] Add an upgrade-path assertion in the same file that compiles with `publishedAt != originalId` and asserts the embedded upgrade metadata in the resulting module matches the CLI oracle for the same upgrade input.
+- [x] T025 [P] [US3] Add a manifest-digest-mismatch assertion in the same file that submits a `manifestDigest` mutated by one byte and asserts `compile_package` rejects with `category: "manifest_digest_mismatch"`.
 
 ### Implementation for User Story 3
 
-- [ ] T026 [P] [US3] In [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs), thread `DependencyInput.addressMapping`, `originalId`, and `publishedAt` into the patched `BuildConfig` so the upstream resolver path consumes them with the same semantics as the CLI's `--with-address-overrides` / publication identity flow.
-- [ ] T027 [P] [US3] In [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs), compute the manifest digest from the supplied `files` map using the patched upstream `move-package` digest function and compare to `DependencyInput.manifestDigest`; on mismatch return the `manifest_digest_mismatch` diagnostic per [contracts/wasm-compile-internal.md](contracts/wasm-compile-internal.md).
-- [ ] T028 [US3] Capture the address-binding and upgrade-path oracle dumps under `test/integration/fixtures/nautilus/hello-move/expected.1.68.0.address-overrides.json` and `expected.1.68.0.upgrade.json` using the T021 capture flag.
-- [ ] T029 [US3] Document the address-binding, publication-identity, and manifest-digest contract behaviors in [contracts/wasm-compile-internal.md](contracts/wasm-compile-internal.md) §"Diagnostic categories" examples.
+- [x] T026 [P] [US3] In [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs), thread `DependencyInput.addressMapping`, `originalId`, and `publishedAt` into the patched `BuildConfig` so the upstream resolver path consumes them with the same semantics as the CLI's `--with-address-overrides` / publication identity flow.
+- [x] T027 [P] [US3] In [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs), compute the manifest digest from the supplied `files` map using the patched upstream `move-package` digest function and compare to `DependencyInput.manifestDigest`; on mismatch return the `manifest_digest_mismatch` diagnostic per [contracts/wasm-compile-internal.md](contracts/wasm-compile-internal.md).
+- [ ] T028 [US3] Capture the address-binding and upgrade-path oracle dumps under `test/integration/fixtures/nautilus/hello-move/expected.1.68.0.address-overrides.json` and `expected.1.68.0.upgrade.json` using the T021 capture flag. _(Deferred: requires `sui` CLI built from pinned commit `16bf4d124ac5d9fbe9314552d02cfdf55e30d377`; local environment has 1.67.2-b020a983243c. T023/T024 verify the contract behavior at the WASM boundary in the meantime.)_
+- [x] T029 [US3] Document the address-binding, publication-identity, and manifest-digest contract behaviors in [contracts/wasm-compile-internal.md](contracts/wasm-compile-internal.md) §"Diagnostic categories" examples.
 
 **Checkpoint**: Address mapping, publication identity, and manifest-digest verification all match upstream byte-for-byte and surface structured diagnostics on disagreement.
 

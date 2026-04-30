@@ -123,6 +123,7 @@ export async function runBuild(
       suppressWarnings: Boolean(options.suppressWarnings),
       ansiColor: Boolean(options.ansiColor),
       lint: Boolean(options.lint),
+      addressOverrides: options.addressOverrides ?? {},
     },
   };
   const wasm = shimOf(handle);
@@ -187,6 +188,7 @@ export async function runTest(handle: CompilerHandle, options: TestOptions): Pro
       suppressWarnings: Boolean(options.suppressWarnings),
       ansiColor: Boolean(options.ansiColor),
       lint: Boolean(options.lint),
+      addressOverrides: options.addressOverrides ?? {},
     },
   };
   if (options.filter !== undefined) input['filter'] = options.filter;

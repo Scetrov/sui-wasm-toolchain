@@ -64,6 +64,33 @@ Returned as `Err(JsValue)` from `compile_package`; structured as
 Categories MUST align with upstream CLI classification so the parity harness can compare
 `status` + `category` against the oracle.
 
+#### Examples
+
+- **`address_conflict`** — Two dependencies both declare `addr1 = "0x123"` and `addr1 = "0x456"`
+  in their respective `[addresses]` tables; `compile_internal` rejects with
+  `address_conflict: named address \`addr1\` resolved to two different values across dependencies`.
+Per-call `options.addressOverrides` is also validated and surfaces this category if the
+  override value fails to parse as a numeric address.
+- **`manifest_digest_mismatch`** — A dependency's resolver-supplied `manifestDigest` does not
+  match the digest computed at the WASM boundary from `(packageName, dependencyNames,
+addressMapping, originalId, publishedAt)`. M1 keeps the JS-side computation
+  ([src/compilationDependencies.ts](../../../src/compilationDependencies.ts)) and the WASM-side
+  computation in lock-step (sha3-256 over the same canonical field stream); upstream
+  `move-package` digest parity is tracked beyond M1. Implicit framework deps (`MoveStdlib`,
+  `Sui`) carry an empty `manifestDigest` and are skipped.
+- **Address binding (`addressMapping` precedence)** — `compile_internal` builds the
+  named-address map in this order: (1) root package's `[addresses]` table, (2) per-dependency
+  `addressMapping` entries (with conflict detection on disagreement), (3) per-call
+  `options.addressOverrides` applied last, mirroring the CLI's `--with-address-overrides` flag.
+  Changing any address in this stack changes module bytes + digest just as the CLI does for the
+  same input deltas (US3, FR-005).
+- **Publication identity (`publishedAt` vs `originalId`)** — Each dependency's `publishedAt`
+  is what `compile_internal` emits in the dependency identifier list AND folds into the
+  package digest (`compute_digest_for_modules_and_deps`). When `publishedAt != originalId` (the
+  upgrade case), the digest and dependency list shift relative to the same input with
+  `publishedAt == originalId`; the byte-for-byte module output may or may not change depending on
+  whether the dependency is referenced by the root sources, matching CLI behavior.
+
 ## `test_package(input: JsValue) -> JsValue` (`full` bundle only)
 
 ### Behavior
