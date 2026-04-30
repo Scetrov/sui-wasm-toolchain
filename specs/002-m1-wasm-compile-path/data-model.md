@@ -8,12 +8,12 @@ inputs, outputs, and on-disk artifacts that cross trust boundaries during the M1
 
 **Lives at**: [sui-version.json](../../sui-version.json) (extended in M1).
 
-| Field | Type | Required | Purpose |
-| ----- | ---- | -------- | ------- |
-| `version` | string (semver) | yes | Upstream Sui release version. |
-| `commit` | string (40-char hex) | yes | Immutable upstream commit SHA. |
-| `tag` | string | yes | Framework freeze tag for mainnet pinning semantics. |
-| `notes` | string | yes | Free-form description; constitution-required pointer. |
+| Field            | Type                 | Required     | Purpose                                                                                              |
+| ---------------- | -------------------- | ------------ | ---------------------------------------------------------------------------------------------------- |
+| `version`        | string (semver)      | yes          | Upstream Sui release version.                                                                        |
+| `commit`         | string (40-char hex) | yes          | Immutable upstream commit SHA.                                                                       |
+| `tag`            | string               | yes          | Framework freeze tag for mainnet pinning semantics.                                                  |
+| `notes`          | string               | yes          | Free-form description; constitution-required pointer.                                                |
 | `tarball.sha256` | string (64-char hex) | **new (M1)** | SHA-256 of `https://codeload.github.com/MystenLabs/sui/tar.gz/<commit>`; verified before extraction. |
 
 **Validation rules**:
@@ -30,11 +30,11 @@ build pipeline only reads it.
 
 **Lives at**: `sui-move-wasm/vendor/sui/` (gitignored).
 
-| Field | Type | Purpose |
-| ----- | ---- | ------- |
-| `<extracted upstream tree>` | filesystem subtree | Immutable input to the overlay step. |
-| `.pinned-commit` | text file (40-char SHA) | Records the commit currently extracted; existing convention. |
-| `.overlay-applied` | text file (overlay hash) | **new (M1)** Sentinel; presence + matching hash signals overlay is complete and current. |
+| Field                       | Type                     | Purpose                                                                                  |
+| --------------------------- | ------------------------ | ---------------------------------------------------------------------------------------- |
+| `<extracted upstream tree>` | filesystem subtree       | Immutable input to the overlay step.                                                     |
+| `.pinned-commit`            | text file (40-char SHA)  | Records the commit currently extracted; existing convention.                             |
+| `.overlay-applied`          | text file (overlay hash) | **new (M1)** Sentinel; presence + matching hash signals overlay is complete and current. |
 
 **Lifecycle**:
 
@@ -78,11 +78,11 @@ native syscalls in the produced `.wasm`.
 
 **Lives at**: `scripts/build-config.json#stubs[]`.
 
-| Field | Type | Required | Purpose |
-| ----- | ---- | -------- | ------- |
-| `crate` | string | yes | Cargo crate name being replaced. |
-| `reason` | string | yes | Why the native crate is unsuitable for the WASM compile path. |
-| `stubPath` | string (repo-relative path) | yes | Location of the hollow replacement crate under `scripts/stubs/`. |
+| Field      | Type                        | Required | Purpose                                                          |
+| ---------- | --------------------------- | -------- | ---------------------------------------------------------------- |
+| `crate`    | string                      | yes      | Cargo crate name being replaced.                                 |
+| `reason`   | string                      | yes      | Why the native crate is unsuitable for the WASM compile path.    |
+| `stubPath` | string (repo-relative path) | yes      | Location of the hollow replacement crate under `scripts/stubs/`. |
 
 **Validation rules**:
 
@@ -96,23 +96,23 @@ native syscalls in the produced `.wasm`.
 **Lives at**: [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs) (existing struct,
 unchanged shape; M1 wires it into the real compiler).
 
-| Field | Type | Source | Purpose |
-| ----- | ---- | ------ | ------- |
-| `files` | `BTreeMap<String, String>` | TS resolver | In-memory file map for the root package (path → source text). |
-| `dependencies` | `Vec<DependencyInput>` | TS resolver | Fully-resolved dependency graph in compiler order. |
-| `options` | `CompileOptions` | TS caller | environment, stripMetadata, suppressWarnings, ansiColor, lint. |
+| Field          | Type                       | Source      | Purpose                                                        |
+| -------------- | -------------------------- | ----------- | -------------------------------------------------------------- |
+| `files`        | `BTreeMap<String, String>` | TS resolver | In-memory file map for the root package (path → source text).  |
+| `dependencies` | `Vec<DependencyInput>`     | TS resolver | Fully-resolved dependency graph in compiler order.             |
+| `options`      | `CompileOptions`           | TS caller   | environment, stripMetadata, suppressWarnings, ansiColor, lint. |
 
 **`DependencyInput` fields**:
 
-| Field | Type | Purpose |
-| ----- | ---- | ------- |
-| `packageName` | string | Move package name. |
-| `addressMapping` | `BTreeMap<String, String>` | Named-address → numeric address resolution. |
-| `originalId` | string (32-byte hex) | Original publication id. |
-| `publishedAt` | string (32-byte hex) | Current publication id (may differ for upgrades). |
-| `manifestDigest` | string (32-byte hex) | Resolver-computed digest; compiler verifies. |
-| `dependencyNames` | `Vec<String>` | Names of this dep's own dependencies (already in `dependencies` vector). |
-| `files` | `BTreeMap<String, String>` | In-memory file map for this dep. |
+| Field             | Type                       | Purpose                                                                  |
+| ----------------- | -------------------------- | ------------------------------------------------------------------------ |
+| `packageName`     | string                     | Move package name.                                                       |
+| `addressMapping`  | `BTreeMap<String, String>` | Named-address → numeric address resolution.                              |
+| `originalId`      | string (32-byte hex)       | Original publication id.                                                 |
+| `publishedAt`     | string (32-byte hex)       | Current publication id (may differ for upgrades).                        |
+| `manifestDigest`  | string (32-byte hex)       | Resolver-computed digest; compiler verifies.                             |
+| `dependencyNames` | `Vec<String>`              | Names of this dep's own dependencies (already in `dependencies` vector). |
+| `files`           | `BTreeMap<String, String>` | In-memory file map for this dep.                                         |
 
 **Invariants**:
 
@@ -127,12 +127,12 @@ unchanged shape; M1 wires it into the real compiler).
 **Lives at**: [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs) (existing struct, M1
 populates it for real).
 
-| Field | Type | Purpose |
-| ----- | ---- | ------- |
-| `modules` | `Vec<String>` (base64) | Compiled module bytes in compiler dependency order. |
-| `dependencies` | `Vec<String>` (hex) | Dependency identifiers in compiler order. |
-| `digest` | string (32-byte hex) | Package digest; byte-oracle for `Move.lock`. |
-| `warnings` | `Option<String>` | Compiler warning text when present. |
+| Field          | Type                   | Purpose                                             |
+| -------------- | ---------------------- | --------------------------------------------------- |
+| `modules`      | `Vec<String>` (base64) | Compiled module bytes in compiler dependency order. |
+| `dependencies` | `Vec<String>` (hex)    | Dependency identifiers in compiler order.           |
+| `digest`       | string (32-byte hex)   | Package digest; byte-oracle for `Move.lock`.        |
+| `warnings`     | `Option<String>`       | Compiler warning text when present.                 |
 
 **Invariants**:
 
@@ -145,12 +145,12 @@ populates it for real).
 
 **Lives at**: [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs).
 
-| Field | Type | Purpose |
-| ----- | ---- | ------- |
-| `pass` | `u32` | Count of passing Move unit tests. |
-| `fail` | `u32` | Count of failing Move unit tests. |
-| `output` | string | Combined runner output text suitable for parity debugging. |
-| `warnings` | `Option<String>` | Compiler warning text when present. |
+| Field      | Type             | Purpose                                                    |
+| ---------- | ---------------- | ---------------------------------------------------------- |
+| `pass`     | `u32`            | Count of passing Move unit tests.                          |
+| `fail`     | `u32`            | Count of failing Move unit tests.                          |
+| `output`   | string           | Combined runner output text suitable for parity debugging. |
+| `warnings` | `Option<String>` | Compiler warning text when present.                        |
 
 **Invariants**:
 
@@ -162,13 +162,13 @@ populates it for real).
 **Lives at**: in-memory output of
 [test/integration/fidelity_test.mjs](../../test/integration/fidelity_test.mjs); CI surfaces it.
 
-| Field | Type | Purpose |
-| ----- | ---- | ------- |
-| `fixture` | string | Repo-relative fixture path. |
-| `status` | enum (`pass`, `fail`, `quarantined`, `oracle_pending`) | Outcome category. |
-| `diffs` | object | Per-dimension byte diffs (modules, dependencies, digest) when `fail`. |
-| `oracleVersion` | string | Pinned release the oracle was captured against. |
-| `pendingReason` | string | Why no oracle is available (when `oracle_pending`). |
+| Field           | Type                                                   | Purpose                                                               |
+| --------------- | ------------------------------------------------------ | --------------------------------------------------------------------- |
+| `fixture`       | string                                                 | Repo-relative fixture path.                                           |
+| `status`        | enum (`pass`, `fail`, `quarantined`, `oracle_pending`) | Outcome category.                                                     |
+| `diffs`         | object                                                 | Per-dimension byte diffs (modules, dependencies, digest) when `fail`. |
+| `oracleVersion` | string                                                 | Pinned release the oracle was captured against.                       |
+| `pendingReason` | string                                                 | Why no oracle is available (when `oracle_pending`).                   |
 
 **Invariants**:
 

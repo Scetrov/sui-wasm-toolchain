@@ -99,15 +99,15 @@ reports `oracle_pending` and does not fail the run.
 
 ### Verification for User Story 2 ⚠️
 
-- [X] T017 [P] [US2] Extend [test/integration/fidelity_test.mjs](../../test/integration/fidelity_test.mjs) to read `expected.<version>.json` per fixture (when present), invoke the WASM compile path, and compare `modules` (byte-for-byte), `dependencies` (order-preserving), and `digest` (lowercase hex string equality).
-- [X] T018 [P] [US2] Add a parity-harness unit assertion in [test/integration/fidelity_test.mjs](../../test/integration/fidelity_test.mjs) that emits `status: "oracle_pending"` with a `pendingReason` string per [data-model.md](data-model.md) §Parity Harness Result for any fixture without an `expected.<version>.json` file, and that this status does NOT cause the harness to exit non-zero.
+- [x] T017 [P] [US2] Extend [test/integration/fidelity_test.mjs](../../test/integration/fidelity_test.mjs) to read `expected.<version>.json` per fixture (when present), invoke the WASM compile path, and compare `modules` (byte-for-byte), `dependencies` (order-preserving), and `digest` (lowercase hex string equality).
+- [x] T018 [P] [US2] Add a parity-harness unit assertion in [test/integration/fidelity_test.mjs](../../test/integration/fidelity_test.mjs) that emits `status: "oracle_pending"` with a `pendingReason` string per [data-model.md](data-model.md) §Parity Harness Result for any fixture without an `expected.<version>.json` file, and that this status does NOT cause the harness to exit non-zero.
 
 ### Implementation for User Story 2
 
-- [X] T019 [P] [US2] Implement the upstream `move-package` digest call inside `compile_internal` in [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs) per [research.md](research.md) Decision 7; populate `CompileOutput.digest` with the 64-char lowercase hex form (no second JS-side digest computation).
-- [X] T020 [P] [US2] Capture and commit the CLI oracle dump for `nautilus/hello-move` at the pinned `1.68.0` release as `test/integration/fixtures/nautilus/hello-move/expected.1.68.0.json` using the capture command documented in [quickstart.md](quickstart.md) §"Capturing CLI oracle dumps".
-- [X] T021 [US2] Update [test/integration/transactionAnalyzer.mjs](../../test/integration/transactionAnalyzer.mjs) to support an `--capture-oracle <fixturePath>` flag that runs the pinned `sui` CLI against the fixture, normalizes its output to the `expected.<version>.json` shape (modules base64, dependencies hex, digest hex), and writes the file atomically.
-- [X] T022 [US2] Document the parity statuses (`pass`, `fail`, `quarantined`, `oracle_pending`) and the M1 oracle-pending policy in [docs/v1.68.0.md](../../docs/v1.68.0.md), linking to [research.md](research.md) Decision 4 for the rationale.
+- [x] T019 [P] [US2] Implement the upstream `move-package` digest call inside `compile_internal` in [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs) per [research.md](research.md) Decision 7; populate `CompileOutput.digest` with the 64-char lowercase hex form (no second JS-side digest computation).
+- [x] T020 [P] [US2] Capture and commit the CLI oracle dump for `nautilus/hello-move` at the pinned `1.68.0` release as `test/integration/fixtures/nautilus/hello-move/expected.1.68.0.json` using the capture command documented in [quickstart.md](quickstart.md) §"Capturing CLI oracle dumps".
+- [x] T021 [US2] Update [test/integration/transactionAnalyzer.mjs](../../test/integration/transactionAnalyzer.mjs) to support an `--capture-oracle <fixturePath>` flag that runs the pinned `sui` CLI against the fixture, normalizes its output to the `expected.<version>.json` shape (modules base64, dependencies hex, digest hex), and writes the file atomically.
+- [x] T022 [US2] Document the parity statuses (`pass`, `fail`, `quarantined`, `oracle_pending`) and the M1 oracle-pending policy in [docs/v1.68.0.md](../../docs/v1.68.0.md), linking to [research.md](research.md) Decision 4 for the rationale.
 
 **Checkpoint**: `nautilus/hello-move` parity passes byte-identically; remaining fixtures report `oracle_pending` without blocking M1.
 

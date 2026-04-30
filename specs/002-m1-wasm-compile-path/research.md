@@ -87,8 +87,8 @@ ROADMAP M3.1.
 
 - Parity-without-oracle is unverifiable; reporting "pass" against no baseline would be a worse
   kind of green than "oracle pending."
-- M1 is the milestone where parity becomes *measurable*; the milestone where parity becomes
-  *exhaustive* is M3 by design.
+- M1 is the milestone where parity becomes _measurable_; the milestone where parity becomes
+  _exhaustive_ is M3 by design.
 - Keeps M1 shippable on its own merits (real bytecode + smoke fixture + harness wiring) instead
   of folding M3.1 oracle-capture work into M1's blast radius.
 

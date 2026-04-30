@@ -19,7 +19,17 @@
  * diagnostic. The next run treats a missing sentinel as a re-vendor trigger.
  */
 
-import { readFile, writeFile, mkdir, access, rm, cp, readdir, rename, stat } from 'node:fs/promises';
+import {
+  readFile,
+  writeFile,
+  mkdir,
+  access,
+  rm,
+  cp,
+  readdir,
+  rename,
+  stat,
+} from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, relative } from 'node:path';
@@ -281,10 +291,7 @@ async function copyWasmCrate(vendorDir) {
   ];
   for (const name of workspaceInherits) {
     const re = new RegExp(`^${name}\\s*=.*$`, 'm');
-    manifest = manifest.replace(
-      re,
-      `${name} = { workspace = true, optional = true }`,
-    );
+    manifest = manifest.replace(re, `${name} = { workspace = true, optional = true }`);
   }
   await writeFile(vendoredManifest, manifest);
   console.log(`[build-wasm] stage-4(sub-1): copied sui-move-wasm crate into vendor tree`);
@@ -294,9 +301,7 @@ async function registerStubs(vendorDir, stubs) {
   if (!stubs || stubs.length === 0) return;
   const cargoToml = join(vendorDir, 'Cargo.toml');
   let text = await readFile(cargoToml, 'utf8');
-  const stubLines = [
-    '# --- BEGIN sui-wasm-toolchain stub registry (Stage 4 sub-4) ---',
-  ];
+  const stubLines = ['# --- BEGIN sui-wasm-toolchain stub registry (Stage 4 sub-4) ---'];
   for (const s of stubs) {
     const stubAbs = join(ROOT, s.stubPath);
     stubLines.push(`${s.crate} = { path = "${stubAbs}" }`);
@@ -332,16 +337,9 @@ async function applyOverlay(pinned, config, vendorDir, overlaySentinel) {
     // before re-applying.
     await rm(overlaySentinel, { force: true });
     console.log('[build-wasm] stage-4: overlay hash changed; re-extracting upstream tree');
-    const tarballPath = join(
-      ROOT,
-      'sui-move-wasm',
-      'vendor',
-      `sui-${pinned.commit}.tar.gz`,
-    );
+    const tarballPath = join(ROOT, 'sui-move-wasm', 'vendor', `sui-${pinned.commit}.tar.gz`);
     if (!(await exists(tarballPath))) {
-      throw new Error(
-        `stage-4: cached tarball missing at ${tarballPath}; cannot re-extract`,
-      );
+      throw new Error(`stage-4: cached tarball missing at ${tarballPath}; cannot re-extract`);
     }
     await rm(vendorDir, { recursive: true, force: true });
     await extractTarball(tarballPath, vendorDir);
@@ -466,16 +464,7 @@ async function buildBundle(name, bundle, env, vendorDir, config) {
     const wasmBindgenBin = join(ROOT, config.vendoredTools.wasmBindgen.binary);
     const bindgen = spawnSync(
       wasmBindgenBin,
-      [
-        '--target',
-        'web',
-        '--out-dir',
-        outDir,
-        '--out-name',
-        stemTarget,
-        '--no-typescript',
-        wasmIn,
-      ],
+      ['--target', 'web', '--out-dir', outDir, '--out-name', stemTarget, '--no-typescript', wasmIn],
       { stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8' },
     );
     if (bindgen.error || bindgen.status !== 0) {
@@ -490,7 +479,9 @@ async function buildBundle(name, bundle, env, vendorDir, config) {
         `[build-wasm] stage-6: -> ${relative(ROOT, wasmOut)} (${bytes.byteLength} bytes, raw)`,
       );
     } else {
-      const sizes = await stat(wasmOut).then((s) => s.size).catch(() => 0);
+      const sizes = await stat(wasmOut)
+        .then((s) => s.size)
+        .catch(() => 0);
       console.log(
         `[build-wasm] stage-6: wasm-bindgen -> ${relative(
           ROOT,

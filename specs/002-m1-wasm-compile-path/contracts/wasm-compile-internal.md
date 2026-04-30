@@ -53,13 +53,13 @@ See [data-model.md §`CompileOutput`](../data-model.md).
 Returned as `Err(JsValue)` from `compile_package`; structured as
 `<category>: <human-readable detail>`:
 
-| Category | Trigger |
-| -------- | ------- |
-| `missing_dependency` | A name referenced by `dependencyNames` is absent from `dependencies`. |
-| `address_conflict` | Two dependencies map the same named address to different numeric values. |
+| Category                   | Trigger                                                                           |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| `missing_dependency`       | A name referenced by `dependencyNames` is absent from `dependencies`.             |
+| `address_conflict`         | Two dependencies map the same named address to different numeric values.          |
 | `manifest_digest_mismatch` | Resolver-supplied `manifestDigest` does not equal the compiler's computed digest. |
-| `parse_error` | Move source fails to parse; detail includes file + line + upstream message. |
-| `compile_error` | Compiler rejects after parsing; detail includes upstream diagnostic text. |
+| `parse_error`              | Move source fails to parse; detail includes file + line + upstream message.       |
+| `compile_error`            | Compiler rejects after parsing; detail includes upstream diagnostic text.         |
 
 Categories MUST align with upstream CLI classification so the parity harness can compare
 `status` + `category` against the oracle.
@@ -95,10 +95,10 @@ See [data-model.md §`TestOutput`](../data-model.md).
 
 Same categories as `compile_package` (compilation runs first), plus:
 
-| Category | Trigger |
-| -------- | ------- |
-| `test_runtime_error` | Move unit test panicked or returned an unexpected abort code. |
-| `test_capability_unavailable` | Caller invoked a test entry point in the `lite` bundle. |
+| Category                      | Trigger                                                       |
+| ----------------------------- | ------------------------------------------------------------- |
+| `test_runtime_error`          | Move unit test panicked or returned an unexpected abort code. |
+| `test_capability_unavailable` | Caller invoked a test entry point in the `lite` bundle.       |
 
 ## `parse_move_toml(text: &str) -> JsValue`
 
@@ -108,11 +108,11 @@ Unchanged by M1. Filesystem-free Move.toml inspection helper for resolver-side v
 
 Measured on Node 20 against the `nautilus/hello-move` fixture:
 
-| Metric | Budget | Source |
-| ------ | ------ | ------ |
-| Cold-start (`compile_package` first call after `WebAssembly.instantiate`) | ≤ 2 s | SC-009 |
-| Warm compile (`compile_package` subsequent calls, same instance) | ≤ 1 s | SC-009 |
-| Peak WASM linear memory | ≤ 256 MB | SC-009 |
+| Metric                                                                    | Budget   | Source |
+| ------------------------------------------------------------------------- | -------- | ------ |
+| Cold-start (`compile_package` first call after `WebAssembly.instantiate`) | ≤ 2 s    | SC-009 |
+| Warm compile (`compile_package` subsequent calls, same instance)          | ≤ 1 s    | SC-009 |
+| Peak WASM linear memory                                                   | ≤ 256 MB | SC-009 |
 
 CI captures these on every fidelity workflow run and fails when any budget is exceeded.
 

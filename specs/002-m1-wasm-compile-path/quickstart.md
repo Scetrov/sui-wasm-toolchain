@@ -102,14 +102,14 @@ The next `pnpm build` detects the missing sentinel and re-applies the overlay de
 
 ## Troubleshooting
 
-| Symptom | Likely cause | Action |
-| ------- | ------------ | ------ |
-| `[build-wasm] stage-3: tarball SHA-256 mismatch` | Upstream tarball regeneration drift, or `sui-version.json#tarball.sha256` is stale. | Re-compute the SHA-256 of the upstream tarball at the pinned commit and update `sui-version.json` via the M5.3 runbook. |
-| `[build-wasm] stage-4: overlay sub-step <n> failed` | Per-version override or stub conflict. | Inspect `sui-move-wasm/vendor/sui` (left in place for diagnostics), fix the conflicting override or stub, re-run. |
-| `compile_package: <category>: ...` | Structured diagnostic from real compile path. | Match the category to [contracts/wasm-compile-internal.md](contracts/wasm-compile-internal.md) and address the resolver-side input. |
-| `test_capability_unavailable` | `lite` bundle invoked a test entry point. | Switch to the `full` bundle for test workloads. |
-| Performance regression in CI | Compile-path change exceeded SC-009 budgets. | Profile against `nautilus/hello-move`; the fidelity workflow uploads timings as artifacts. |
-| `oracle_pending` in fidelity output | Fixture has no captured CLI oracle for the pinned release. | Capture the oracle (see "Capturing CLI oracle dumps") or rely on M3.1 graduation. |
+| Symptom                                             | Likely cause                                                                        | Action                                                                                                                              |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `[build-wasm] stage-3: tarball SHA-256 mismatch`    | Upstream tarball regeneration drift, or `sui-version.json#tarball.sha256` is stale. | Re-compute the SHA-256 of the upstream tarball at the pinned commit and update `sui-version.json` via the M5.3 runbook.             |
+| `[build-wasm] stage-4: overlay sub-step <n> failed` | Per-version override or stub conflict.                                              | Inspect `sui-move-wasm/vendor/sui` (left in place for diagnostics), fix the conflicting override or stub, re-run.                   |
+| `compile_package: <category>: ...`                  | Structured diagnostic from real compile path.                                       | Match the category to [contracts/wasm-compile-internal.md](contracts/wasm-compile-internal.md) and address the resolver-side input. |
+| `test_capability_unavailable`                       | `lite` bundle invoked a test entry point.                                           | Switch to the `full` bundle for test workloads.                                                                                     |
+| Performance regression in CI                        | Compile-path change exceeded SC-009 budgets.                                        | Profile against `nautilus/hello-move`; the fidelity workflow uploads timings as artifacts.                                          |
+| `oracle_pending` in fidelity output                 | Fixture has no captured CLI oracle for the pinned release.                          | Capture the oracle (see "Capturing CLI oracle dumps") or rely on M3.1 graduation.                                                   |
 
 ## What M1 does NOT change
 
