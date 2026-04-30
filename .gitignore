@@ -18,6 +18,11 @@ out/
 sui-move-wasm/vendor/
 sui-source/
 
+# Vendored host tool binaries (populated by maintainers per local-bin/README.md;
+# never checked in — release-pinned via scripts/build-config.json#vendoredTools).
+local-bin/bin/*
+!local-bin/bin/.gitkeep
+
 # Test caches
 test/integration/.cache/
 *.tsbuildinfo

@@ -7,8 +7,8 @@
     "ref_source": "sui-version.json#commit"
   },
   "vendoredTools": {
-    "wasmBindgen": { "version": "0.2.95", "binary": "local-bin/bin/wasm-bindgen" },
-    "wasm2es6js": { "version": "0.2.95", "binary": "local-bin/bin/wasm2es6js" },
+    "wasmBindgen": { "version": "0.2.100", "binary": "local-bin/bin/wasm-bindgen" },
+    "wasm2es6js": { "version": "0.2.100", "binary": "local-bin/bin/wasm2es6js" },
     "wasmPack": { "version": "0.13.0", "binary": "local-bin/bin/wasm-pack" }
   },
   "stubs": [

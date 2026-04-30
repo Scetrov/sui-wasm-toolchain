@@ -404,7 +404,7 @@ function detectDisallowedNativeDep(stderr) {
   return null;
 }
 
-async function buildBundle(name, bundle, env, vendorDir) {
+async function buildBundle(name, bundle, env, vendorDir, config) {
   const outDir = join(ROOT, bundle.outDir);
   await mkdir(outDir, { recursive: true });
   const features = bundle.features.join(',');
@@ -463,8 +463,9 @@ async function buildBundle(name, bundle, env, vendorDir) {
     // names outputs `<stem>.js` + `<stem>_bg.wasm`; we rename to match the
     // bundle's configured wasm filename so the loader picks them up.
     const stemTarget = bundle.wasmFile.replace(/_bg\.wasm$/, '');
+    const wasmBindgenBin = join(ROOT, config.vendoredTools.wasmBindgen.binary);
     const bindgen = spawnSync(
-      'wasm-bindgen',
+      wasmBindgenBin,
       [
         '--target',
         'web',
@@ -566,7 +567,7 @@ async function main() {
   };
 
   for (const [name, bundle] of selected) {
-    await buildBundle(name, bundle, env, vendorDir);
+    await buildBundle(name, bundle, env, vendorDir, config);
   }
 }
 
