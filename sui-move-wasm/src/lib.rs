@@ -111,7 +111,6 @@ fn compile_internal(input: &CompileInput) -> Result<CompileOutput, String> {
     use move_compiler::Compiler;
     use move_compiler::shared::NumericalAddress;
     use move_symbol_pool::Symbol;
-    use sha2::{Digest, Sha256};
     use std::collections::BTreeMap;
 
     // 1. Validate every named dependency is resolved.
@@ -252,71 +251,112 @@ fn compile_internal(input: &CompileInput) -> Result<CompileOutput, String> {
         modules.push(B64.encode(&bytes));
     }
 
-    // 7. Dependency identifiers in compiler order. The patched upstream
-    //    digest API will be wired in T019 (US2). For now expose
-    //    resolver-supplied published_at values which the parity oracle
-    //    already cross-checks.
-    let dependencies: Vec<String> = input
-        .dependencies
+    // 7. Dependency object IDs in lexical hex order (matches CLI behavior:
+    //    `BuiltPackage::get_dependency_storage_package_ids()` returns the
+    //    `linkage_table` published values; the dump-bytecode-as-base64 path
+    //    serializes them as `0x`-prefixed 32-byte hex strings sorted by
+    //    object-id bytes — same ordering as the digest's component sort).
+    //    For the M1 hello-move fixture the implicit framework deps are the
+    //    Move stdlib (`0x1`) and the Sui framework (`0x2`); the resolver
+    //    surfaces them via `published_at` after framework-dep injection.
+    fn parse_object_id(hex: &str) -> Result<[u8; 32], String> {
+        let stripped = hex.trim_start_matches("0x");
+        if stripped.is_empty() {
+            return Err(format!("empty object id `{hex}`"));
+        }
+        let padded = if stripped.len() < 64 {
+            format!("{:0>64}", stripped)
+        } else {
+            stripped.to_string()
+        };
+        if padded.len() != 64 {
+            return Err(format!("object id `{hex}` exceeds 32 bytes"));
+        }
+        let mut out = [0u8; 32];
+        for (i, chunk) in padded.as_bytes().chunks(2).enumerate() {
+            let s = std::str::from_utf8(chunk)
+                .map_err(|e| format!("non-ascii in object id `{hex}`: {e}"))?;
+            out[i] = u8::from_str_radix(s, 16)
+                .map_err(|e| format!("invalid hex in object id `{hex}`: {e}"))?;
+        }
+        Ok(out)
+    }
+
+    let mut dep_ids: Vec<[u8; 32]> = Vec::with_capacity(input.dependencies.len());
+    for d in &input.dependencies {
+        dep_ids.push(parse_object_id(&d.published_at)?);
+    }
+
+    // CLI dump emits dependencies as `0x`-prefixed hex. To remain stable
+    // across resolver orderings, sort by object-id bytes (lexical) which is
+    // also what `compute_digest_for_modules_and_deps` does internally.
+    let mut dep_ids_sorted = dep_ids.clone();
+    dep_ids_sorted.sort();
+    let dependencies: Vec<String> = dep_ids_sorted
         .iter()
-        .map(|d| d.published_at.clone())
+        .map(|id| {
+            let mut s = String::with_capacity(66);
+            s.push_str("0x");
+            for b in id {
+                use std::fmt::Write as _;
+                let _ = write!(s, "{:02x}", b);
+            }
+            s
+        })
         .collect();
 
-    // 8. Package digest — parity with upstream `move-package` (T019 / US2,
-    //    research.md Decision 7).
+    // 8. Package digest — parity with upstream on-chain
+    //    `MovePackage::compute_digest_for_modules_and_deps` (sui-types):
     //
-    //    The upstream algorithm is defined in
-    //    `external-crates/move/crates/move-package/src/resolution/digest.rs`:
+    //      let mut components = vec![];
+    //      // hash_modules = true (matches `BuiltPackage::get_package_digest`)
+    //      for m in modules { components.push(blake2b256(m_bytes)); }
+    //      for id in dep_object_ids { components.push(id_bytes); }
+    //      components.sort();
+    //      digest = blake2b256(concat(components));
     //
-    //      digest_str(bytes)         = format!("{:X}", Sha256::digest(bytes))
-    //      hashed_files_digest(hexes)= sort_lex(hexes); SHA256(concat(hex bytes));
-    //                                  format!("{:X}", finalize)
-    //      compute_digest(paths)     = hashed_files_digest(filter+digest_str over
-    //                                  every file under `sources/` + `scripts/`
-    //                                  (+ `examples/` + `tests/` in dev_mode)
-    //                                  whose extension is `.move`, plus the
-    //                                  `Move.toml` manifest)
-    //
-    //    Re-implemented here against the in-memory file map because the
-    //    upstream `compute_digest` walks the OS filesystem (`std::fs::read` /
-    //    `walkdir`), which is forbidden in the WASM target by Constitution III.
-    //    The hash bytes themselves are produced by the same SHA-256 routine
-    //    upstream uses, so the byte-output is identical for identical inputs.
+    //    `DefaultHash` upstream is `Blake2b256` (sui-types/src/crypto.rs).
     //    The contract (contracts/wasm-compile-internal.md §Output) requires
-    //    lowercase hex; upstream emits uppercase, so we lowercase the final
-    //    string at the boundary.
-    //
-    //    `dev_mode` is not surfaced through `CompileOptions` yet; the CLI
-    //    `sui move build` default is `dev_mode = false` and that is what the
-    //    M1 parity oracle captures. Wire `dev_mode` here once a CompileOptions
-    //    field is added (out of scope for T019).
-    fn upstream_digest_str(bytes: &[u8]) -> String {
-        format!("{:X}", Sha256::digest(bytes))
+    //    lowercase hex; format with `{:02x}`.
+    use blake2::digest::consts::U32;
+    use blake2::{Blake2b, Digest as Blake2Digest};
+    type Blake2b256 = Blake2b<U32>;
+
+    fn blake2b256(bytes: &[u8]) -> [u8; 32] {
+        let mut h = Blake2b256::new();
+        h.update(bytes);
+        let out = h.finalize();
+        let mut arr = [0u8; 32];
+        arr.copy_from_slice(&out);
+        arr
     }
-    fn upstream_hashed_files_digest(mut hashed_files: Vec<String>) -> String {
-        hashed_files.sort();
-        let mut hasher = Sha256::new();
-        for h in &hashed_files {
-            hasher.update(h.as_bytes());
-        }
-        format!("{:X}", hasher.finalize())
+
+    // Re-decode each module's base64 to recover the raw bytes the digest
+    // hashes (mirrors `BuiltPackage::get_package_bytes()`).
+    let mut module_hashes: Vec<[u8; 32]> = Vec::with_capacity(modules.len());
+    for m_b64 in &modules {
+        let bytes = B64
+            .decode(m_b64.as_bytes())
+            .map_err(|e| format!("compile_error: failed to re-decode module base64: {e}"))?;
+        module_hashes.push(blake2b256(&bytes));
     }
-    fn is_digest_input(path: &str) -> bool {
-        let p = path.trim_start_matches('/');
-        if p == "Move.toml" {
-            return true;
-        }
-        let in_dir = p.starts_with("sources/")
-            || p.starts_with("scripts/");
-        in_dir && p.ends_with(".move")
+
+    let mut components: Vec<[u8; 32]> = Vec::with_capacity(module_hashes.len() + dep_ids.len());
+    components.extend(module_hashes);
+    components.extend(dep_ids.iter().copied());
+    components.sort();
+
+    let mut hasher = Blake2b256::new();
+    for c in &components {
+        hasher.update(c);
     }
-    let mut file_hashes: Vec<String> = Vec::new();
-    for (path_key, contents) in &input.files {
-        if is_digest_input(path_key) {
-            file_hashes.push(upstream_digest_str(contents.as_bytes()));
-        }
+    let digest_bytes = hasher.finalize();
+    let mut digest = String::with_capacity(64);
+    for b in digest_bytes.iter() {
+        use std::fmt::Write as _;
+        let _ = write!(digest, "{:02x}", b);
     }
-    let digest = upstream_hashed_files_digest(file_hashes).to_lowercase();
+    // sha2 import removed; digest is now Blake2b-256 only.
 
     // Suppress unused-warnings on CompileOptions; honored upstream once wired.
     let _ = (

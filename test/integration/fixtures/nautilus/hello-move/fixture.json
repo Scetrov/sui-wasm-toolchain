@@ -2,7 +2,6 @@
   "name": "hello-move",
   "environment": "mainnet",
   "fixtureClass": "nautilus",
-  "skipCliParity": true,
-  "blocker": "Initial scaffold: cached CLI oracle (`expected.<version>.json`) not yet captured. The fidelity workflow populates this cache automatically on first CI run with SUI_CLI configured.",
-  "notes": "Minimal synthetic single-package fixture. Exercises the compile path with no external dependencies. Cached oracle is captured on first CLI-equipped run."
+  "skipCliParity": false,
+  "notes": "Minimal synthetic single-package fixture. Exercises the compile path with no external dependencies. Oracle was captured from the pinned 1.68.0 sui CLI; framework deps (MoveStdlib=0x1, Sui=0x2) are injected implicitly by the compilation pipeline to match CLI dump output."
 }

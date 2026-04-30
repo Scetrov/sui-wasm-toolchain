@@ -61,11 +61,16 @@ export async function runFixtureViaWasm(fixture, bundle) {
   if (process.env.GITHUB_TOKEN) opts.githubToken = process.env.GITHUB_TOKEN;
   if (process.env.MVR_ENDPOINT) opts.mvrEndpoint = process.env.MVR_ENDPOINT;
   const result = await mod.buildMovePackage(opts);
+  // When the resolver detects no lock changes, `result.moveLock` is undefined
+  // (no regeneration). The CLI parity oracle, however, captures the on-disk
+  // Move.lock byte-for-byte. Fall back to the input lock so the harness can
+  // diff against the oracle without spuriously reporting `moveLock` drift.
+  const moveLock = result.moveLock ?? files['Move.lock'];
   return {
     modules: result.modules,
     dependencies: result.dependencies,
     digest: result.digest,
-    moveLock: result.moveLock,
+    moveLock,
   };
 }
 
