@@ -19,7 +19,7 @@
  * diagnostic. The next run treats a missing sentinel as a re-vendor trigger.
  */
 
-import { readFile, writeFile, mkdir, access, rm, cp, readdir, rename } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, access, rm, cp, readdir, rename, stat } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join, dirname, relative } from 'node:path';
@@ -127,7 +127,14 @@ async function ensureVendoredCheckout(pinned) {
     throw new Error('stage-3: sui-version.json#tarball.sha256 missing; required for M1 builds');
   }
 
-  if ((await exists(stamp)) && (await readFile(stamp, 'utf8')).trim() === pinned.commit) {
+  const stampMatches =
+    (await exists(stamp)) && (await readFile(stamp, 'utf8')).trim() === pinned.commit;
+  const sentinelPresent = await exists(overlaySentinel);
+  // Per contracts/build-pipeline.md Stage 3: a present pinned-commit + present
+  // sentinel is the only signal we can fast-path; missing sentinel means the
+  // tree may have been mutated by a half-applied overlay and MUST be
+  // re-vendored from scratch before re-overlay.
+  if (stampMatches && sentinelPresent) {
     return { vendorDir, overlaySentinel, alreadyVendored: true };
   }
 
@@ -161,6 +168,25 @@ async function computeOverlayHash(pinned, config, overrideDir) {
       h.update(`override:${rel}=${sha}\n`);
     }
   }
+  // Hash the in-tree sui-move-wasm crate sources so edits to lib.rs / Cargo.toml
+  // invalidate the overlay sentinel and force a re-copy on the next build.
+  const crateDir = join(ROOT, 'sui-move-wasm');
+  const crateSkip = new Set(['vendor', 'target', 'pkg']);
+  async function recHash(dir) {
+    const entries = await readdir(dir, { withFileTypes: true });
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const e of entries) {
+      if (e.isDirectory() && crateSkip.has(e.name)) continue;
+      const full = join(dir, e.name);
+      if (e.isDirectory()) await recHash(full);
+      else if (e.isFile()) {
+        const rel = relative(crateDir, full);
+        const sha = await sha256OfFile(full);
+        h.update(`crate:${rel}=${sha}\n`);
+      }
+    }
+  }
+  await recHash(crateDir);
   return h.digest('hex');
 }
 
@@ -237,6 +263,30 @@ async function copyWasmCrate(vendorDir) {
   await rm(dest, { recursive: true, force: true });
   await mkdir(dest, { recursive: true });
   await recCopy(src, dest);
+
+  // Rewrite the vendored crate's Cargo.toml to consume the upstream
+  // workspace's `move-*` paths and shared workspace deps instead of the
+  // out-of-tree `vendor/...` placeholders used for rust-analyzer in the
+  // source repo.
+  const vendoredManifest = join(dest, 'Cargo.toml');
+  let manifest = await readFile(vendoredManifest, 'utf8');
+  const workspaceInherits = [
+    'move-package',
+    'move-compiler',
+    'move-symbol-pool',
+    'move-core-types',
+    'move-binary-format',
+    'base64',
+    'anyhow',
+  ];
+  for (const name of workspaceInherits) {
+    const re = new RegExp(`^${name}\\s*=.*$`, 'm');
+    manifest = manifest.replace(
+      re,
+      `${name} = { workspace = true, optional = true }`,
+    );
+  }
+  await writeFile(vendoredManifest, manifest);
   console.log(`[build-wasm] stage-4(sub-1): copied sui-move-wasm crate into vendor tree`);
 }
 
@@ -244,17 +294,23 @@ async function registerStubs(vendorDir, stubs) {
   if (!stubs || stubs.length === 0) return;
   const cargoToml = join(vendorDir, 'Cargo.toml');
   let text = await readFile(cargoToml, 'utf8');
-  const lines = [
-    '',
+  const stubLines = [
     '# --- BEGIN sui-wasm-toolchain stub registry (Stage 4 sub-4) ---',
-    '[patch.crates-io]',
   ];
   for (const s of stubs) {
     const stubAbs = join(ROOT, s.stubPath);
-    lines.push(`${s.crate} = { path = "${stubAbs}" }`);
+    stubLines.push(`${s.crate} = { path = "${stubAbs}" }`);
   }
-  lines.push('# --- END sui-wasm-toolchain stub registry ---', '');
-  text = text + lines.join('\n');
+  stubLines.push('# --- END sui-wasm-toolchain stub registry ---');
+  // Cargo allows only one [patch.crates-io] table per manifest. If upstream
+  // already declares one, inject our entries inside it (right after the header
+  // line) instead of appending a duplicate header.
+  const headerRe = /^\[patch\.crates-io\][^\n]*\n/m;
+  if (headerRe.test(text)) {
+    text = text.replace(headerRe, (m) => m + stubLines.join('\n') + '\n');
+  } else {
+    text = text + '\n[patch.crates-io]\n' + stubLines.join('\n') + '\n';
+  }
   await writeFile(cargoToml, text);
   console.log(
     `[build-wasm] stage-4(sub-4): registered ${stubs.length} stub crate(s) via [patch.crates-io]`,
@@ -270,7 +326,26 @@ async function applyOverlay(pinned, config, vendorDir, overlaySentinel) {
       console.log(`[build-wasm] stage-4: overlay already applied (sentinel match)`);
       return;
     }
+    // Sentinel hash differs: the upstream tree was mutated by an earlier
+    // overlay run and re-applying on top would corrupt it (duplicate keys,
+    // double-patched stub registry, etc.). Re-extract from the cached tarball
+    // before re-applying.
     await rm(overlaySentinel, { force: true });
+    console.log('[build-wasm] stage-4: overlay hash changed; re-extracting upstream tree');
+    const tarballPath = join(
+      ROOT,
+      'sui-move-wasm',
+      'vendor',
+      `sui-${pinned.commit}.tar.gz`,
+    );
+    if (!(await exists(tarballPath))) {
+      throw new Error(
+        `stage-4: cached tarball missing at ${tarballPath}; cannot re-extract`,
+      );
+    }
+    await rm(vendorDir, { recursive: true, force: true });
+    await extractTarball(tarballPath, vendorDir);
+    await writeFile(join(vendorDir, '.pinned-commit'), pinned.commit + '\n');
   }
   try {
     await copyWasmCrate(vendorDir);
@@ -313,9 +388,15 @@ const DISALLOWED_NATIVE_DEPS = new Set([
 
 function detectDisallowedNativeDep(stderr) {
   // FR-013: surface a stub-registry-pointing diagnostic when cargo failed
-  // because of a known disallowed native dep. We scan combined stderr for
-  // hints like `error: failed to select a version for the requirement` plus
-  // a known crate name, or a linker reference to a native sys crate.
+  // because of a known disallowed native dep. Only trigger on hallmarks of
+  // dependency-resolution / linker failures so we don't shadow ordinary Rust
+  // compile errors that merely happen to mention a stubbed crate name (e.g.
+  // the `[patch.crates-io]` block we just inserted).
+  const looksLikeDepFailure =
+    /failed to select a version|failed to resolve|could not find native static library|undefined reference to|cannot find -l|linking with `cc` failed/i.test(
+      stderr,
+    );
+  if (!looksLikeDepFailure) return null;
   for (const crate of DISALLOWED_NATIVE_DEPS) {
     const re = new RegExp(`\\b${crate.replace(/-/g, '[-_]')}\\b`, 'i');
     if (re.test(stderr)) return crate;
@@ -377,9 +458,45 @@ async function buildBundle(name, bundle, env, vendorDir) {
   );
   if (await exists(wasmIn)) {
     const wasmOut = join(outDir, bundle.wasmFile);
-    const bytes = await readFile(wasmIn);
-    await writeFile(wasmOut, bytes);
-    console.log(`[build-wasm] stage-6: -> ${relative(ROOT, wasmOut)} (${bytes.byteLength} bytes)`);
+    // Prefer wasm-bindgen post-processing when the CLI is available so the
+    // raw `.wasm` plus the generated JS shim land together. wasm-bindgen
+    // names outputs `<stem>.js` + `<stem>_bg.wasm`; we rename to match the
+    // bundle's configured wasm filename so the loader picks them up.
+    const stemTarget = bundle.wasmFile.replace(/_bg\.wasm$/, '');
+    const bindgen = spawnSync(
+      'wasm-bindgen',
+      [
+        '--target',
+        'web',
+        '--out-dir',
+        outDir,
+        '--out-name',
+        stemTarget,
+        '--no-typescript',
+        wasmIn,
+      ],
+      { stdio: ['inherit', 'inherit', 'pipe'], encoding: 'utf8' },
+    );
+    if (bindgen.error || bindgen.status !== 0) {
+      console.warn(
+        `[build-wasm] stage-6: wasm-bindgen unavailable or failed (${
+          bindgen.error?.code ?? bindgen.status
+        }); falling back to raw .wasm copy. Smoke tests requiring the JS shim will not run.`,
+      );
+      const bytes = await readFile(wasmIn);
+      await writeFile(wasmOut, bytes);
+      console.log(
+        `[build-wasm] stage-6: -> ${relative(ROOT, wasmOut)} (${bytes.byteLength} bytes, raw)`,
+      );
+    } else {
+      const sizes = await stat(wasmOut).then((s) => s.size).catch(() => 0);
+      console.log(
+        `[build-wasm] stage-6: wasm-bindgen -> ${relative(
+          ROOT,
+          wasmOut,
+        )} (${sizes} bytes) + ${stemTarget}.js`,
+      );
+    }
   } else {
     throw new Error(`stage-6: cargo did not produce ${wasmIn}`);
   }

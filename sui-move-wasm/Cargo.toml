@@ -16,6 +16,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+serde-wasm-bindgen = "0.6"
+toml = "0.8"
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 console_error_panic_hook = { version = "0.1", optional = true }
@@ -26,11 +28,33 @@ console_error_panic_hook = { version = "0.1", optional = true }
 # the actual paths after overlay.
 move-package = { path = "vendor/move-package", optional = true }
 move-compiler = { path = "vendor/move-compiler", optional = true }
+move-symbol-pool = { path = "vendor/move-symbol-pool", optional = true }
+move-core-types = { path = "vendor/move-core-types", optional = true }
+move-binary-format = { path = "vendor/move-binary-format", optional = true }
+vfs = { version = "0.10", optional = true }
+base64 = { version = "0.21", optional = true }
+sha2 = { version = "0.10", optional = true }
+anyhow = { version = "1", optional = true }
+
+# Force the wasm-friendly path through `getrandom`, which several upstream
+# transitive deps pull in unconditionally. Without `js` they fail to compile
+# for `wasm32-unknown-unknown`.
+getrandom = { version = "0.2", features = ["js"], optional = true }
 
 [features]
 default = ["build", "panic-hook"]
-build = []
-test = ["build", "dep:move-package", "dep:move-compiler"]
+build = [
+    "dep:move-compiler",
+    "dep:move-symbol-pool",
+    "dep:move-core-types",
+    "dep:move-binary-format",
+    "dep:vfs",
+    "dep:base64",
+    "dep:sha2",
+    "dep:anyhow",
+    "dep:getrandom",
+]
+test = ["build", "dep:move-package"]
 panic-hook = ["dep:console_error_panic_hook"]
 
 [profile.release]
@@ -38,4 +62,6 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
-strip = "symbols"
+# strip = "symbols" intentionally omitted for M1: wasm-bindgen needs the
+# `__wbindgen_*` custom sections preserved in the raw wasm artifact so it can
+# generate the JS shim. M2 will move stripping to a post-bindgen step.

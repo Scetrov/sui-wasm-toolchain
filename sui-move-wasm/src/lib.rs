@@ -12,6 +12,9 @@ use wasm_bindgen::prelude::*;
 
 mod manifest;
 
+#[cfg(feature = "build")]
+mod in_memory_fs;
+
 #[derive(Deserialize)]
 struct CompileInput {
     files: std::collections::BTreeMap<String, String>,
@@ -58,6 +61,7 @@ struct CompileOutput {
 }
 
 #[derive(Serialize)]
+#[allow(dead_code)]
 struct TestOutput {
     pass: u32,
     fail: u32,
@@ -100,18 +104,208 @@ pub fn parse_move_toml(text: &str) -> Result<JsValue, JsValue> {
     serde_wasm_bindgen::to_value(&parsed).map_err(to_js_err)
 }
 
+#[cfg(feature = "build")]
 fn compile_internal(input: &CompileInput) -> Result<CompileOutput, String> {
-    // The real implementation hands `input` to the patched upstream
-    // move-package + move-compiler crates and collects the compiled modules.
-    // The overlay wiring is performed by scripts/build-wasm.mjs; this function
-    // depends on that overlay being present at build time.
-    //
-    // Until the overlay is materialized in a given checkout, we surface a clear
-    // diagnostic so consumers do not silently get empty output.
-    let _ = (&input.files, &input.dependencies, &input.options);
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD as B64;
+    use move_compiler::Compiler;
+    use move_compiler::shared::NumericalAddress;
+    use move_symbol_pool::Symbol;
+    use sha2::{Digest, Sha256};
+    use std::collections::BTreeMap;
+
+    // 1. Validate every named dependency is resolved.
+    let dep_index: BTreeMap<&str, &DependencyInput> = input
+        .dependencies
+        .iter()
+        .map(|d| (d.package_name.as_str(), d))
+        .collect();
+    for dep in &input.dependencies {
+        for needed in &dep.dependency_names {
+            if !dep_index.contains_key(needed.as_str()) {
+                return Err(format!(
+                    "missing_dependency: package `{}` requires `{}` which is not in the resolved dependency set",
+                    dep.package_name, needed,
+                ));
+            }
+        }
+    }
+
+    // 2. Build named-address map + detect address conflicts.
+    let mut named_address_map: BTreeMap<Symbol, NumericalAddress> = BTreeMap::new();
+    // 2a. Pull root-package addresses from its Move.toml `[addresses]` table.
+    if let Some(toml_text) = input
+        .files
+        .get("Move.toml")
+        .or_else(|| input.files.get("/Move.toml"))
+    {
+        if let Ok(value) = toml_text.parse::<toml::Value>() {
+            if let Some(addrs) = value.get("addresses").and_then(|v| v.as_table()) {
+                for (name, val) in addrs {
+                    let addr_str = match val.as_str() {
+                        Some(s) => s,
+                        None => continue,
+                    };
+                    let parsed = NumericalAddress::parse_str(addr_str).map_err(|e| {
+                        format!(
+                            "address_conflict: root package named address `{}` is not a valid numeric address (`{}`): {}",
+                            name, addr_str, e,
+                        )
+                    })?;
+                    named_address_map.insert(name.as_str().into(), parsed);
+                }
+            }
+        }
+    }
+    // 2b. Merge per-dependency address maps; flag conflicts.
+    for dep in &input.dependencies {
+        for (name, addr_str) in &dep.address_mapping {
+            let parsed = NumericalAddress::parse_str(addr_str).map_err(|e| {
+                format!(
+                    "address_conflict: dependency `{}` named address `{}` is not a valid numeric address (`{}`): {}",
+                    dep.package_name, name, addr_str, e,
+                )
+            })?;
+            let key: Symbol = name.as_str().into();
+            if let Some(existing) = named_address_map.get(&key) {
+                if existing != &parsed {
+                    return Err(format!(
+                        "address_conflict: named address `{}` resolved to two different values across dependencies",
+                        name,
+                    ));
+                }
+            } else {
+                named_address_map.insert(key, parsed);
+            }
+        }
+    }
+
+    // 3. Materialize an in-memory VFS for the root + every dependency.
+    let vfs_root = in_memory_fs::build_memory_vfs(&input.files)?;
+    for dep in &input.dependencies {
+        let prefix = format!("/deps/{}", dep.package_name);
+        in_memory_fs::mount_files(&vfs_root, &prefix, &dep.files)?;
+    }
+
+    // 4. Discover target + dependency `.move` source paths.
+    fn move_sources_under(
+        files: &BTreeMap<String, String>,
+        prefix: &str,
+    ) -> Vec<Symbol> {
+        files
+            .keys()
+            .filter(|k| k.ends_with(".move"))
+            .map(|k| {
+                let normalized = k.trim_start_matches('/');
+                let joined = if prefix.is_empty() {
+                    format!("/{normalized}")
+                } else {
+                    format!("{prefix}/{normalized}")
+                };
+                Symbol::from(joined.as_str())
+            })
+            .collect()
+    }
+
+    let targets: Vec<Symbol> = move_sources_under(&input.files, "");
+    let mut deps: Vec<Symbol> = Vec::new();
+    for dep in &input.dependencies {
+        let prefix = format!("/deps/{}", dep.package_name);
+        deps.extend(move_sources_under(&dep.files, &prefix));
+    }
+
+    if targets.is_empty() {
+        return Err(
+            "compile_error: root package contains no .move source files".to_string(),
+        );
+    }
+
+    // 5. Drive the upstream compiler.
+    let compiler = Compiler::from_files(
+        Some(vfs_root),
+        targets,
+        deps,
+        named_address_map.clone(),
+    );
+
+    let (files, units_res) = compiler
+        .build()
+        .map_err(|e| format!("compile_error: upstream compiler aborted: {e}"))?;
+
+    let units = match units_res {
+        Ok((units, _warnings)) => units,
+        Err(diags) => {
+            let buf = move_compiler::diagnostics::report_diagnostics_to_buffer(
+                &files, diags, /* ansi_color */ false,
+            );
+            return Err(format!(
+                "compile_error: {}",
+                String::from_utf8_lossy(&buf),
+            ));
+        }
+    };
+
+    // 6. Serialize + base64-encode each emitted module.
+    let mut modules: Vec<String> = Vec::with_capacity(units.len());
+    for unit in &units {
+        let bytes = unit.named_module.serialize();
+        modules.push(B64.encode(&bytes));
+    }
+
+    // 7. Dependency identifiers in compiler order. The patched upstream
+    //    digest API will be wired in T019 (US2). For now expose
+    //    resolver-supplied published_at values which the parity oracle
+    //    already cross-checks.
+    let dependencies: Vec<String> = input
+        .dependencies
+        .iter()
+        .map(|d| d.published_at.clone())
+        .collect();
+
+    // 8. Placeholder digest (T019 will replace with upstream digest).
+    let mut hasher = Sha256::new();
+    for path_key in input.files.keys() {
+        hasher.update(path_key.as_bytes());
+        hasher.update([0u8]);
+        hasher.update(input.files.get(path_key).map(String::as_bytes).unwrap_or(&[]));
+        hasher.update([0u8]);
+    }
+    for dep in &input.dependencies {
+        hasher.update(dep.package_name.as_bytes());
+        hasher.update([0u8]);
+        hasher.update(dep.manifest_digest.as_bytes());
+        hasher.update([0u8]);
+    }
+    let digest = format!("{:x}", hasher.finalize());
+
+    // Suppress unused-warnings on CompileOptions; honored upstream once wired.
+    let _ = (
+        &input.options.environment,
+        input.options.strip_metadata,
+        input.options.suppress_warnings,
+        input.options.ansi_color,
+        input.options.lint,
+    );
+
+    Ok(CompileOutput {
+        modules,
+        dependencies,
+        digest,
+        warnings: None,
+    })
+}
+
+#[cfg(not(feature = "build"))]
+fn compile_internal(_input: &CompileInput) -> Result<CompileOutput, String> {
     Err(
-        "compile_package: WASM compile entry point requires the patched upstream Sui workspace overlay produced by scripts/build-wasm.mjs.".to_string(),
+        "compile_package: this build of sui-move-wasm was produced without the `build` feature; rebuild with --features build."
+            .to_string(),
     )
+}
+
+#[cfg(feature = "build")]
+fn render_diags(_diags: &move_compiler::diagnostics::Diagnostics) -> String {
+    String::new()
 }
 
 #[cfg(feature = "test")]
