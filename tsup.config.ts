@@ -12,7 +12,9 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,
-    clean: true,
+    // false: build:wasm runs first and emits the .wasm + wasm-bindgen JS shim into
+    // these dirs; cleaning here would delete them.
+    clean: false,
     splitting: false,
     treeshake: true,
     target: 'es2022',
@@ -27,7 +29,7 @@ export default defineConfig([
     format: ['esm', 'cjs'],
     dts: true,
     sourcemap: true,
-    clean: true,
+    clean: false,
     splitting: false,
     treeshake: true,
     target: 'es2022',

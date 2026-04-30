@@ -13,8 +13,15 @@ build/
 out/
 
 # Vendored Sui workspace checkout (used by build-wasm.mjs)
+# The overlay sentinel `sui-move-wasm/vendor/sui/.overlay-applied` is also
+# ignored implicitly via the parent `sui-move-wasm/vendor/` rule (M1 Stage 4).
 sui-move-wasm/vendor/
 sui-source/
+
+# Vendored host tool binaries (populated by maintainers per local-bin/README.md;
+# never checked in — release-pinned via scripts/build-config.json#vendoredTools).
+local-bin/bin/*
+!local-bin/bin/.gitkeep
 
 # Test caches
 test/integration/.cache/

@@ -4,16 +4,20 @@
  *
  * Compares WASM build output against the pinned upstream Sui CLI oracle for each
  * fixture under test/integration/fixtures/. Cached CLI dumps live alongside each
- * fixture as `expected.<sui-version>.json` and are reused when the pinned version
- * has not advanced, keeping PR feedback fast (research decision 5).
+ * fixture as `expected.<sui-version>.json` and are produced out-of-band by the
+ * `--capture-oracle` flag in transactionAnalyzer.mjs (research decision 5; M1
+ * tasks T020/T021).
  *
- * Comparison checks (US1 + US2 + US3):
- *   - module bytes (base64) and order
- *   - dependency identifiers and order
- *   - 32-byte package digest
- *   - Move.lock V4 text (byte-for-byte)
- *   - bundle-size budget (delegated to scripts/check-bundle-size.mjs)
- *   - quarantine reasons present on any skipped fixture
+ * Result shape (per fixture, per data-model.md §Parity Harness Result):
+ *   {
+ *     fixture: string,
+ *     status: "pass" | "fail" | "quarantined" | "oracle_pending",
+ *     diffs?: object,         // present when status === "fail"
+ *     oracleVersion?: string, // present when an oracle was loaded
+ *     pendingReason?: string  // present when status === "oracle_pending"
+ *   }
+ *
+ * `oracle_pending` does NOT cause a non-zero exit (M1 Decision 4 / spec.md US2).
  *
  * Environment variables: see CLI_PIPELINE.md.
  */
@@ -22,7 +26,6 @@ import { readFile, readdir, stat, writeFile, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn } from 'node:child_process';
 
 import { runFixtureViaWasm } from './transactionAnalyzer.mjs';
 
@@ -55,42 +58,8 @@ async function listFixtures() {
   return out;
 }
 
-function runCli(cliPath, args, cwd) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(cliPath, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
-    const stdout = [];
-    const stderr = [];
-    child.stdout.on('data', (b) => stdout.push(b));
-    child.stderr.on('data', (b) => stderr.push(b));
-    child.on('exit', (code) => {
-      if (code === 0) {
-        resolve(Buffer.concat(stdout).toString('utf8'));
-      } else {
-        reject(new Error(`sui CLI failed (${code}): ${Buffer.concat(stderr).toString('utf8')}`));
-      }
-    });
-    child.on('error', reject);
-  });
-}
-
-async function loadOrCaptureCliOracle(fixture, pinned, cliPath) {
-  const cacheFile = join(fixture.path, `expected.${pinned.version}.json`);
-  if (existsSync(cacheFile)) {
-    return readJson(cacheFile);
-  }
-  if (!cliPath) {
-    throw new Error(
-      `No cached CLI dump for ${fixture.class}/${fixture.name} at version ${pinned.version}, and SUI_CLI is not set. Cannot establish oracle.`,
-    );
-  }
-  const dump = await runCli(
-    cliPath,
-    ['move', 'build', '--dump-bytecode-as-base64', '--path', fixture.path],
-    fixture.path,
-  );
-  const parsed = JSON.parse(dump);
-  await writeFile(cacheFile, JSON.stringify(parsed, null, 2) + '\n');
-  return parsed;
+function fixtureKey(fixture) {
+  return `${fixture.class}/${fixture.name}`;
 }
 
 function arraysEqual(a, b) {
@@ -102,36 +71,51 @@ function arraysEqual(a, b) {
 }
 
 async function compareFixture(fixture, pinned, opts) {
+  const key = fixtureKey(fixture);
+
   if (fixture.config.skipCliParity) {
     if (!fixture.config.blocker) {
-      throw new Error(`Quarantined fixture ${fixture.class}/${fixture.name} missing blocker text.`);
+      throw new Error(`Quarantined fixture ${key} missing blocker text.`);
     }
-    console.log(`[parity] QUARANTINE ${fixture.class}/${fixture.name}: ${fixture.config.blocker}`);
-    return { fixture, status: 'quarantine' };
+    console.log(`[parity] QUARANTINED ${key}: ${fixture.config.blocker}`);
+    return { fixture: key, status: 'quarantined' };
   }
 
-  const oracle = await loadOrCaptureCliOracle(fixture, pinned, opts.cliPath);
+  const oraclePath = join(fixture.path, `expected.${pinned.version}.json`);
+  if (!existsSync(oraclePath)) {
+    const pendingReason =
+      `No CLI oracle captured for version ${pinned.version}. Capture via ` +
+      `\`node test/integration/transactionAnalyzer.mjs --capture-oracle ${fixture.path}\` ` +
+      `with the pinned sui CLI on PATH (or SUI_CLI=...).`;
+    console.log(`[parity] ORACLE_PENDING ${key}: ${pendingReason}`);
+    return { fixture: key, status: 'oracle_pending', pendingReason };
+  }
+
+  const oracle = await readJson(oraclePath);
   const actual = await runFixtureViaWasm(fixture, opts.bundle);
 
-  const failures = [];
-  if (!arraysEqual(actual.modules, oracle.modules)) failures.push('modules');
-  if (!arraysEqual(actual.dependencies, oracle.dependencies)) failures.push('dependencies');
-  if (actual.digest !== oracle.digest) failures.push('digest');
-  if ((actual.moveLock ?? '') !== (oracle.moveLock ?? '')) failures.push('moveLock');
+  const diffs = {};
+  if (!arraysEqual(actual.modules, oracle.modules)) diffs.modules = true;
+  if (!arraysEqual(actual.dependencies, oracle.dependencies)) diffs.dependencies = true;
+  if (actual.digest !== oracle.digest) diffs.digest = true;
+  if (typeof oracle.moveLock === 'string' && (actual.moveLock ?? '') !== oracle.moveLock) {
+    diffs.moveLock = true;
+  }
 
-  if (failures.length > 0) {
-    console.error(`[parity] FAIL ${fixture.class}/${fixture.name}: ${failures.join(', ')}`);
+  if (Object.keys(diffs).length > 0) {
+    console.error(`[parity] FAIL ${key}: ${Object.keys(diffs).join(', ')}`);
     if (opts.artifactDir) {
       await mkdir(opts.artifactDir, { recursive: true });
       await writeFile(
         join(opts.artifactDir, `${fixture.class}-${fixture.name}.json`),
-        JSON.stringify({ failures, actual, oracle }, null, 2),
+        JSON.stringify({ diffs, actual, oracle }, null, 2),
       );
     }
-    return { fixture, status: 'fail', failures };
+    return { fixture: key, status: 'fail', diffs, oracleVersion: pinned.version };
   }
-  console.log(`[parity] OK   ${fixture.class}/${fixture.name}`);
-  return { fixture, status: 'pass' };
+
+  console.log(`[parity] PASS ${key}`);
+  return { fixture: key, status: 'pass', oracleVersion: pinned.version };
 }
 
 async function main() {
@@ -147,18 +131,22 @@ async function main() {
   }
   const opts = {
     bundle,
-    cliPath: process.env.SUI_CLI,
     artifactDir: process.env.PARITY_ARTIFACT_DIR,
   };
   const results = [];
   for (const fx of fixtures) {
     results.push(await compareFixture(fx, pinned, opts));
   }
-  const failed = results.filter((r) => r.status === 'fail');
+  const counts = {
+    pass: results.filter((r) => r.status === 'pass').length,
+    fail: results.filter((r) => r.status === 'fail').length,
+    quarantined: results.filter((r) => r.status === 'quarantined').length,
+    oracle_pending: results.filter((r) => r.status === 'oracle_pending').length,
+  };
   console.log(
-    `[parity] summary: ${results.length} fixtures, ${results.filter((r) => r.status === 'pass').length} pass, ${failed.length} fail, ${results.filter((r) => r.status === 'quarantine').length} quarantine`,
+    `[parity] summary: ${results.length} fixtures, ${counts.pass} pass, ${counts.fail} fail, ${counts.quarantined} quarantined, ${counts.oracle_pending} oracle_pending`,
   );
-  if (failed.length > 0) process.exit(1);
+  if (counts.fail > 0) process.exit(1);
 }
 
 main().catch((err) => {

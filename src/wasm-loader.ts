@@ -22,12 +22,32 @@ export async function loadCompiler(options: LoadOptions): Promise<CompilerHandle
     : new URL(`./${fileName}`, import.meta.url);
 
   // The generated wasm-bindgen shim is co-located with the WASM payload after the
-  // build pipeline runs. We import it dynamically so the lite bundle does not pull in
-  // the full module's symbols.
-  const shim = (await import(/* @vite-ignore */ `./${fileName.replace('_bg.wasm', '.js')}`)) as {
-    default: (input?: unknown) => Promise<void>;
-  };
+  // build pipeline runs. We resolve its URL relative to this module so bundlers
+  // (tsup/esbuild/vite) cannot rewrite it into a static module reference.
+  const shimUrl = new URL(`./${fileName.replace('_bg.wasm', '.js')}`, import.meta.url);
+  const shimSpecifier = shimUrl.href;
+  const dynamicImport = new Function('s', 'return import(s)') as <T = unknown>(
+    s: string,
+  ) => Promise<T>;
+  const shim = await dynamicImport<{ default: (input?: unknown) => Promise<unknown> }>(
+    shimSpecifier,
+  );
 
-  await shim.default(located);
+  // Browser hosts can hand the URL straight to wasm-bindgen, which `fetch`es it.
+  // Node hosts (where `fetch` cannot resolve `file://`) need the raw bytes
+  // pre-loaded so wasm-bindgen falls into its `WebAssembly.instantiate(buffer)`
+  // path instead.
+  let initInput: unknown = located;
+  const isFileUrl =
+    (typeof located === 'string' && located.startsWith('file:')) ||
+    (located instanceof URL && located.protocol === 'file:');
+  if (isFileUrl && typeof process !== 'undefined' && process.versions?.node) {
+    const { readFile } = await dynamicImport<{
+      readFile: (p: URL | string) => Promise<Uint8Array>;
+    }>('node:fs/promises');
+    initInput = await readFile(located as URL | string);
+  }
+
+  await shim.default(initInput);
   return { bundle: options.bundle, wasm: shim };
 }

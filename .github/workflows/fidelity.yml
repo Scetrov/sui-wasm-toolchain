@@ -89,6 +89,12 @@ jobs:
           rustup toolchain install stable
           rustup target add wasm32-unknown-unknown
 
+      - name: Cache vendored Sui workspace overlay (T042a)
+        uses: actions/cache@v4
+        with:
+          path: sui-move-wasm/vendor/sui
+          key: sui-vendor-${{ steps.pin.outputs.commit }}
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
@@ -106,6 +112,12 @@ jobs:
       - name: Bundle size enforcement
         run: node scripts/check-bundle-size.mjs
 
+      - name: WASM import-section + atomics scan (FR-007 / SC-004)
+        run: node scripts/check-wasm-imports.mjs
+
+      - name: Lite-bundle symbol scan (FR-009 / SC-006)
+        run: node scripts/check-bundle-symbols.mjs
+
       - name: Run parity harness
         env:
           SUI_CLI: ${{ format('{0}/.cache/sui-cli/{1}/sui', github.workspace, steps.pin.outputs.version) }}
@@ -114,6 +126,18 @@ jobs:
           MVR_ENDPOINT: ${{ vars.MVR_ENDPOINT }}
           PARITY_ARTIFACT_DIR: ${{ runner.temp }}/parity-failures
         run: node test/integration/fidelity_test.mjs ${{ matrix.bundle }}
+
+      - name: M1 performance budgets (SC-009)
+        if: matrix.bundle == 'lite'
+        run: node test/integration/m1_perf_test.mjs
+
+      - name: Upload M1 perf report
+        if: matrix.bundle == 'lite'
+        uses: actions/upload-artifact@v4
+        with:
+          name: m1-perf
+          path: dist/perf/m1.json
+          if-no-files-found: error
 
       - name: Upload parity failure artifacts
         if: failure()

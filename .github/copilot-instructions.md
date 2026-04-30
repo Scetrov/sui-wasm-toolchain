@@ -38,6 +38,6 @@ After compaction, search context-mode history before asking user to restate prio
 
 <!-- SPECKIT START -->
 
-For tech, project structure, shell commands, and other context, read specs/001-sui-wasm-toolchain/plan.md.
+For tech, project structure, shell commands, and other context, read specs/002-m1-wasm-compile-path/plan.md.
 
 <!-- SPECKIT END -->

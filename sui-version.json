@@ -2,5 +2,8 @@
   "version": "1.68.0",
   "commit": "16bf4d124ac5d9fbe9314552d02cfdf55e30d377",
   "tag": "testnet-v1.68.0",
-  "notes": "Single source of truth for the pinned upstream Sui release. The 'commit' field is the immutable 40-character SHA the build, parity harness, and CI gates check out. The 'tag' field identifies the framework freeze used for mainnet pinning semantics. All other scripts, docs, and workflows MUST read from this file rather than hardcoding version literals (constitution principle II)."
+  "tarball": {
+    "sha256": "ac4c86f0eff5a46294dcadf62778a86fe1ba7d2e3d0882ee01d9d8e72e9b1d91"
+  },
+  "notes": "Single source of truth for the pinned upstream Sui release. The 'commit' field is the immutable 40-character SHA the build, parity harness, and CI gates check out. The 'tag' field identifies the framework freeze used for mainnet pinning semantics. The 'tarball.sha256' field is the SHA-256 of https://codeload.github.com/MystenLabs/sui/tar.gz/<commit> verified by scripts/build-wasm.mjs before extraction (M1 Stage 3). All other scripts, docs, and workflows MUST read from this file rather than hardcoding version literals (constitution principle II)."
 }

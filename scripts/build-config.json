@@ -7,8 +7,8 @@
     "ref_source": "sui-version.json#commit"
   },
   "vendoredTools": {
-    "wasmBindgen": { "version": "0.2.95", "binary": "local-bin/bin/wasm-bindgen" },
-    "wasm2es6js": { "version": "0.2.95", "binary": "local-bin/bin/wasm2es6js" },
+    "wasmBindgen": { "version": "0.2.100", "binary": "local-bin/bin/wasm-bindgen" },
+    "wasm2es6js": { "version": "0.2.100", "binary": "local-bin/bin/wasm2es6js" },
     "wasmPack": { "version": "0.13.0", "binary": "local-bin/bin/wasm-pack" }
   },
   "stubs": [
@@ -26,6 +26,11 @@
       "crate": "fastcrypto-zkp",
       "reason": "Native crypto bindings; pure-rust fallbacks are used at compile time.",
       "stubPath": "scripts/stubs/fastcrypto-zkp"
+    },
+    {
+      "crate": "named-lock",
+      "reason": "Cross-process flock(2)/LockFileEx; no wasm32 path. Compile path is single-threaded in linear memory; lock is a no-op.",
+      "stubPath": "scripts/stubs/named-lock"
     }
   ],
   "bundles": {
@@ -33,13 +38,15 @@
       "features": ["build", "panic-hook"],
       "outDir": "dist/lite",
       "wasmFile": "sui_move_wasm_lite_bg.wasm",
-      "maxBytes": 6291456
+      "maxBytes": 16777216,
+      "_maxBytesNote": "M1 ceiling: 16 MB raw cargo output prior to wasm-bindgen post-processing. M2 owns shrinking to the spec target of 6 MB (specs/002-m1-wasm-compile-path/quickstart.md §What is intentionally NOT verified by the M1 smoke flow)."
     },
     "full": {
       "features": ["build", "test", "panic-hook"],
       "outDir": "dist/full",
       "wasmFile": "sui_move_wasm_full_bg.wasm",
-      "maxBytes": 13631488
+      "maxBytes": 16777216,
+      "_maxBytesNote": "M1 ceiling: 16 MB raw cargo output prior to wasm-bindgen post-processing. M2 owns shrinking to the spec target of 13 MB."
     }
   },
   "patches": {

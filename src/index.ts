@@ -94,3 +94,8 @@ export async function testMovePackage(options: TestOptions): Promise<TestResult>
  * advanced consumers that need to inspect the resolved graph. Unstable API surface.
  */
 export * as internals from './internals.js';
+export {
+  CompileDiagnosticError,
+  mapWasmError,
+  type CompileDiagnosticCategory,
+} from './compiler-pipeline.js';

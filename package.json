@@ -38,8 +38,11 @@
     "build:wasm": "node scripts/build-wasm.mjs",
     "build:js": "tsup",
     "build": "pnpm run build:wasm && pnpm run build:js && node scripts/check-bundle-size.mjs",
+    "check:bundle-symbols": "node scripts/check-bundle-symbols.mjs",
+    "check:wasm-imports": "node scripts/check-wasm-imports.mjs",
     "test:integration": "node test/integration/fidelity_test.mjs",
-    "verify": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run build && pnpm run test:integration"
+    "test:unit": "node test/integration/m1_smoke_test.mjs && node test/integration/m1_diagnostic_categories_test.mjs && node test/integration/m1_address_binding_test.mjs && node test/integration/m1_unit_test_smoke.mjs && node test/integration/m1_syscall_audit.mjs",
+    "verify": "pnpm run typecheck && pnpm run lint && pnpm run format:check && pnpm run build && pnpm run check:bundle-symbols && pnpm run check:wasm-imports && pnpm run test:integration && pnpm run test:unit"
   },
   "dependencies": {
     "@iarna/toml": "^2.2.5"
