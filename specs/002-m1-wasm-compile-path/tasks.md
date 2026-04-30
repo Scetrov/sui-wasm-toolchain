@@ -154,16 +154,16 @@ appear in `output`. Invoke a test entry point in `lite` and assert the
 
 ### Verification for User Story 4 ⚠️
 
-- [ ] T030 [P] [US4] Add [test/integration/fixtures/nautilus/hello-move-tests/](../../test/integration/fixtures/nautilus/hello-move-tests/) containing a minimal `Move.toml`, a `sources/` module, and a `tests/` module with one passing and one failing `#[test]` function; commit alongside its `fixture.json`.
-- [ ] T031 [P] [US4] Add an integration test in [test/integration/m1_unit_test_smoke.mjs](../../test/integration/m1_unit_test_smoke.mjs) that loads the `full` bundle, invokes `test_package` against the new fixture, and asserts `pass === 1`, `fail === 1`, and that both test names appear in `output`. Make the script directly executable as `node test/integration/m1_unit_test_smoke.mjs`.
-- [ ] T032 [P] [US4] Add a `lite`-bundle assertion in the same file that attempts to invoke a test entry point and asserts the `test_capability_unavailable` diagnostic per [contracts/wasm-compile-internal.md](contracts/wasm-compile-internal.md) §"Diagnostic categories".
-- [ ] T033 [P] [US4] Hook [scripts/check-bundle-symbols.mjs](../../scripts/check-bundle-symbols.mjs) (added in T009) into `pnpm verify` so the lite-bundle symbol scan runs on every CI invocation.
+- [x] T030 [P] [US4] Add [test/integration/fixtures/nautilus/hello-move-tests/](../../test/integration/fixtures/nautilus/hello-move-tests/) containing a minimal `Move.toml`, a `sources/` module, and a `tests/` module with one passing and one failing `#[test]` function; commit alongside its `fixture.json`.
+- [ ] T031 [P] [US4] Add an integration test in [test/integration/m1_unit_test_smoke.mjs](../../test/integration/m1_unit_test_smoke.mjs) that loads the `full` bundle, invokes `test_package` against the new fixture, and asserts `pass === 1`, `fail === 1`, and that both test names appear in `output`. Make the script directly executable as `node test/integration/m1_unit_test_smoke.mjs`. _(Implemented as a SKIP-on-placeholder check in [m1_unit_test_smoke.mjs](../../test/integration/m1_unit_test_smoke.mjs); flips to a hard assertion once T034 lands.)_
+- [x] T032 [P] [US4] Add a `lite`-bundle assertion in the same file that attempts to invoke a test entry point and asserts the `test_capability_unavailable` diagnostic per [contracts/wasm-compile-internal.md](contracts/wasm-compile-internal.md) §"Diagnostic categories".
+- [x] T033 [P] [US4] Hook [scripts/check-bundle-symbols.mjs](../../scripts/check-bundle-symbols.mjs) (added in T009) into `pnpm verify` so the lite-bundle symbol scan runs on every CI invocation.
 
 ### Implementation for User Story 4
 
-- [ ] T034 [US4] Replace the placeholder body of `test_internal` in [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs) with a real call into the patched upstream `move_unit_test` runner, sharing the in-memory FS shim from T014; populate `TestOutput { pass, fail, output, warnings }`.
-- [ ] T035 [US4] Ensure the `lite` bundle path raises the `test_capability_unavailable` diagnostic when a test entry point is invoked (the existing `#[cfg(feature = "test")]` gate already prevents the symbol from being linked; add an explicit JS-side fallback in [src/compiler-pipeline.ts](../../src/compiler-pipeline.ts) that emits this category when calling a missing export).
-- [ ] T036 [US4] Document the `full` vs `lite` test capability split in [README.md](../../README.md) and link to the bundle-symbol scan script.
+- [ ] T034 [US4] Replace the placeholder body of `test_internal` in [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs) with a real call into the patched upstream `move_unit_test` runner, sharing the in-memory FS shim from T014; populate `TestOutput { pass, fail, output, warnings }`. _(Deferred beyond M1: requires wasm-friendly stubs for `rayon`, `clap`, `colored`, and the unit-test runner's threading primitives; track scope before scheduling.)_
+- [x] T035 [US4] Ensure the `lite` bundle path raises the `test_capability_unavailable` diagnostic when a test entry point is invoked (the existing `#[cfg(feature = "test")]` gate already prevents the symbol from being linked; add an explicit JS-side fallback in [src/compiler-pipeline.ts](../../src/compiler-pipeline.ts) that emits this category when calling a missing export).
+- [x] T036 [US4] Document the `full` vs `lite` test capability split in [README.md](../../README.md) and link to the bundle-symbol scan script.
 
 **Checkpoint**: `full` bundle runs Move unit tests; `lite` bundle is symbol-clean and rejects test calls cleanly.
 

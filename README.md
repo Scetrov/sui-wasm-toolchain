@@ -26,6 +26,19 @@ Sui CLI release byte-for-byte without ever invoking the CLI in product code.
 Both bundles share the same resolver, lockfile generator, and dependency graph code;
 only the WASM payload differs.
 
+The `lite` bundle is enforced symbol-clean by
+[`scripts/check-bundle-symbols.mjs`](./scripts/check-bundle-symbols.mjs), which fails the
+`pnpm verify` gate if any `move_unit_test_*` symbol leaks into `dist/lite/*_bg.wasm`
+(FR-009, SC-006). Calling `testMovePackage` on the `lite` bundle raises
+`CompileDiagnosticError { category: "test_capability_unavailable" }`.
+
+> **M1 status — `test_internal`**: The `full` bundle exposes `testMovePackage`, but the
+> WASM `test_internal` entry point currently returns a placeholder error pending the
+> patched `move-unit-test` runner integration tracked beyond M1 (see
+> [`specs/002-m1-wasm-compile-path/tasks.md`](./specs/002-m1-wasm-compile-path/tasks.md)
+> tasks T031/T034). The lite-bundle symbol scan and `test_capability_unavailable`
+> diagnostic are already enforced.
+
 ## Quickstart
 
 See [`specs/001-sui-wasm-toolchain/quickstart.md`](./specs/001-sui-wasm-toolchain/quickstart.md)

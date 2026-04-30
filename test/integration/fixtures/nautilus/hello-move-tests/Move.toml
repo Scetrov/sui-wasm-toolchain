@@ -1,0 +1,7 @@
+[package]
+name = "hello_move_tests"
+version = "0.0.1"
+edition = "2024.beta"
+
+[addresses]
+hello_move_tests = "0x0"

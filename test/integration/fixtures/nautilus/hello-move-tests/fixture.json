@@ -1,0 +1,8 @@
+{
+  "name": "hello-move-tests",
+  "environment": "mainnet",
+  "fixtureClass": "nautilus",
+  "skipCliParity": true,
+  "blocker": "M1 deferred: full move-unit-test runner integration (T031/T034) requires wasm-friendly stubs for rayon/clap/colored. Tracked beyond M1; the full-bundle smoke test is gated behind that integration.",
+  "notes": "Two-test fixture (one passing, one expected_failure-style failing) used by m1_unit_test_smoke.mjs to exercise the full-bundle move-unit-test runner once the upstream runner is wired in."
+}
