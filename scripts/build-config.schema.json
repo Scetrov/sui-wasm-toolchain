@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/scetrov/sui-wasm-toolchain/scripts/build-config.schema.json",
+  "title": "Sui WASM toolchain build configuration",
+  "description": "Schema consumed by scripts/build-wasm.mjs. Versions and source identity flow from sui-version.json (constitution principle II).",
+  "type": "object",
+  "required": ["upstream", "vendoredTools", "stubs", "bundles", "patches"],
+  "additionalProperties": true,
+  "properties": {
+    "$schema": { "type": "string" },
+    "_comment": { "type": "string" },
+    "upstream": {
+      "type": "object",
+      "required": ["owner", "repo", "ref_source"],
+      "additionalProperties": false,
+      "properties": {
+        "owner": { "type": "string", "minLength": 1 },
+        "repo": { "type": "string", "minLength": 1 },
+        "ref_source": { "type": "string", "const": "sui-version.json#commit" }
+      }
+    },
+    "vendoredTools": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["version", "binary"],
+        "additionalProperties": false,
+        "properties": {
+          "version": { "type": "string", "minLength": 1 },
+          "binary": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
+    "stubs": {
+      "type": "array",
+      "description": "Stub registry entries (data-model §Stub Registry Entry). Each entry replaces a native-only crate with a hollow stub the WASM compile path can link against.",
+      "items": {
+        "type": "object",
+        "required": ["crate", "reason", "stubPath"],
+        "additionalProperties": false,
+        "properties": {
+          "crate": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Cargo crate name being replaced."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Why the native crate is unsuitable for the WASM compile path."
+          },
+          "stubPath": {
+            "type": "string",
+            "pattern": "^scripts/stubs/[A-Za-z0-9_.-]+$",
+            "description": "Repo-relative path to the hollow replacement crate under scripts/stubs/."
+          }
+        }
+      }
+    },
+    "bundles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["features", "outDir", "wasmFile", "maxBytes"],
+        "additionalProperties": false,
+        "properties": {
+          "features": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1
+          },
+          "outDir": { "type": "string", "minLength": 1 },
+          "wasmFile": { "type": "string", "pattern": ".+\\.wasm$" },
+          "maxBytes": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "patches": {
+      "type": "object",
+      "description": "Workspace overlay inputs (data-model §Workspace Overlay).",
+      "required": ["workspaceMembers", "removeWorkspaceMembers"],
+      "additionalProperties": false,
+      "properties": {
+        "workspaceMembers": {
+          "type": "array",
+          "description": "Members to insert into the upstream root Cargo.toml [workspace] members array (after de-duplication).",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "removeWorkspaceMembers": {
+          "type": "array",
+          "description": "Members to prune from the upstream root Cargo.toml [workspace] members array.",
+          "items": { "type": "string", "minLength": 1 }
+        }
+      }
+    }
+  }
+}
