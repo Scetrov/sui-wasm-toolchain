@@ -262,21 +262,61 @@ fn compile_internal(input: &CompileInput) -> Result<CompileOutput, String> {
         .map(|d| d.published_at.clone())
         .collect();
 
-    // 8. Placeholder digest (T019 will replace with upstream digest).
-    let mut hasher = Sha256::new();
-    for path_key in input.files.keys() {
-        hasher.update(path_key.as_bytes());
-        hasher.update([0u8]);
-        hasher.update(input.files.get(path_key).map(String::as_bytes).unwrap_or(&[]));
-        hasher.update([0u8]);
+    // 8. Package digest — parity with upstream `move-package` (T019 / US2,
+    //    research.md Decision 7).
+    //
+    //    The upstream algorithm is defined in
+    //    `external-crates/move/crates/move-package/src/resolution/digest.rs`:
+    //
+    //      digest_str(bytes)         = format!("{:X}", Sha256::digest(bytes))
+    //      hashed_files_digest(hexes)= sort_lex(hexes); SHA256(concat(hex bytes));
+    //                                  format!("{:X}", finalize)
+    //      compute_digest(paths)     = hashed_files_digest(filter+digest_str over
+    //                                  every file under `sources/` + `scripts/`
+    //                                  (+ `examples/` + `tests/` in dev_mode)
+    //                                  whose extension is `.move`, plus the
+    //                                  `Move.toml` manifest)
+    //
+    //    Re-implemented here against the in-memory file map because the
+    //    upstream `compute_digest` walks the OS filesystem (`std::fs::read` /
+    //    `walkdir`), which is forbidden in the WASM target by Constitution III.
+    //    The hash bytes themselves are produced by the same SHA-256 routine
+    //    upstream uses, so the byte-output is identical for identical inputs.
+    //    The contract (contracts/wasm-compile-internal.md §Output) requires
+    //    lowercase hex; upstream emits uppercase, so we lowercase the final
+    //    string at the boundary.
+    //
+    //    `dev_mode` is not surfaced through `CompileOptions` yet; the CLI
+    //    `sui move build` default is `dev_mode = false` and that is what the
+    //    M1 parity oracle captures. Wire `dev_mode` here once a CompileOptions
+    //    field is added (out of scope for T019).
+    fn upstream_digest_str(bytes: &[u8]) -> String {
+        format!("{:X}", Sha256::digest(bytes))
     }
-    for dep in &input.dependencies {
-        hasher.update(dep.package_name.as_bytes());
-        hasher.update([0u8]);
-        hasher.update(dep.manifest_digest.as_bytes());
-        hasher.update([0u8]);
+    fn upstream_hashed_files_digest(mut hashed_files: Vec<String>) -> String {
+        hashed_files.sort();
+        let mut hasher = Sha256::new();
+        for h in &hashed_files {
+            hasher.update(h.as_bytes());
+        }
+        format!("{:X}", hasher.finalize())
     }
-    let digest = format!("{:x}", hasher.finalize());
+    fn is_digest_input(path: &str) -> bool {
+        let p = path.trim_start_matches('/');
+        if p == "Move.toml" {
+            return true;
+        }
+        let in_dir = p.starts_with("sources/")
+            || p.starts_with("scripts/");
+        in_dir && p.ends_with(".move")
+    }
+    let mut file_hashes: Vec<String> = Vec::new();
+    for (path_key, contents) in &input.files {
+        if is_digest_input(path_key) {
+            file_hashes.push(upstream_digest_str(contents.as_bytes()));
+        }
+    }
+    let digest = upstream_hashed_files_digest(file_hashes).to_lowercase();
 
     // Suppress unused-warnings on CompileOptions; honored upstream once wired.
     let _ = (

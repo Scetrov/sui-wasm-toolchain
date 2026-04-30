@@ -104,7 +104,7 @@ reports `oracle_pending` and does not fail the run.
 
 ### Implementation for User Story 2
 
-- [ ] T019 [P] [US2] Implement the upstream `move-package` digest call inside `compile_internal` in [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs) per [research.md](research.md) Decision 7; populate `CompileOutput.digest` with the 64-char lowercase hex form (no second JS-side digest computation).
+- [X] T019 [P] [US2] Implement the upstream `move-package` digest call inside `compile_internal` in [sui-move-wasm/src/lib.rs](../../sui-move-wasm/src/lib.rs) per [research.md](research.md) Decision 7; populate `CompileOutput.digest` with the 64-char lowercase hex form (no second JS-side digest computation).
 - [X] T020 [P] [US2] Capture and commit the CLI oracle dump for `nautilus/hello-move` at the pinned `1.68.0` release as `test/integration/fixtures/nautilus/hello-move/expected.1.68.0.json` using the capture command documented in [quickstart.md](quickstart.md) §"Capturing CLI oracle dumps".
 - [X] T021 [US2] Update [test/integration/transactionAnalyzer.mjs](../../test/integration/transactionAnalyzer.mjs) to support an `--capture-oracle <fixturePath>` flag that runs the pinned `sui` CLI against the fixture, normalizes its output to the `expected.<version>.json` shape (modules base64, dependencies hex, digest hex), and writes the file atomically.
 - [X] T022 [US2] Document the parity statuses (`pass`, `fail`, `quarantined`, `oracle_pending`) and the M1 oracle-pending policy in [docs/v1.68.0.md](../../docs/v1.68.0.md), linking to [research.md](research.md) Decision 4 for the rationale.
