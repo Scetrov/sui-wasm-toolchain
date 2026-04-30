@@ -1,0 +1,54 @@
+{
+  "$schema": "./build-config.schema.json",
+  "_comment": "Build configuration consumed by scripts/build-wasm.mjs. Versions and source identity flow from sui-version.json.",
+  "upstream": {
+    "owner": "MystenLabs",
+    "repo": "sui",
+    "ref_source": "sui-version.json#commit"
+  },
+  "vendoredTools": {
+    "wasmBindgen": { "version": "0.2.95", "binary": "local-bin/bin/wasm-bindgen" },
+    "wasm2es6js": { "version": "0.2.95", "binary": "local-bin/bin/wasm2es6js" },
+    "wasmPack": { "version": "0.13.0", "binary": "local-bin/bin/wasm-pack" }
+  },
+  "stubs": [
+    {
+      "crate": "rocksdb",
+      "reason": "Native KV store; not used by the in-memory compile/test path.",
+      "stubPath": "scripts/stubs/rocksdb"
+    },
+    {
+      "crate": "tokio-rustls",
+      "reason": "Native TLS; resolver fetch happens in JS so WASM does not need TLS.",
+      "stubPath": "scripts/stubs/tokio-rustls"
+    },
+    {
+      "crate": "fastcrypto-zkp",
+      "reason": "Native crypto bindings; pure-rust fallbacks are used at compile time.",
+      "stubPath": "scripts/stubs/fastcrypto-zkp"
+    }
+  ],
+  "bundles": {
+    "lite": {
+      "features": ["build", "panic-hook"],
+      "outDir": "dist/lite",
+      "wasmFile": "sui_move_wasm_lite_bg.wasm",
+      "maxBytes": 6291456
+    },
+    "full": {
+      "features": ["build", "test", "panic-hook"],
+      "outDir": "dist/full",
+      "wasmFile": "sui_move_wasm_full_bg.wasm",
+      "maxBytes": 13631488
+    }
+  },
+  "patches": {
+    "workspaceMembers": ["sui-move-wasm"],
+    "removeWorkspaceMembers": [
+      "crates/sui-node",
+      "crates/sui-network",
+      "crates/sui-rpc",
+      "crates/sui-indexer"
+    ]
+  }
+}

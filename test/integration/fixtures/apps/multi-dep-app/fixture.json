@@ -1,0 +1,8 @@
+{
+  "name": "multi-dep-app",
+  "environment": "mainnet",
+  "fixtureClass": "apps",
+  "skipCliParity": true,
+  "blocker": "Awaiting curated multi-dependency public sample (synthetic data only).",
+  "notes": "Placeholder; quarantined until a synthetic multi-dependency sample lands."
+}

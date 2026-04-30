@@ -1,0 +1,11 @@
+dist/
+node_modules/
+sui-move-wasm/pkg/
+sui-move-wasm/target/
+sui-move-wasm/vendor/
+sui-move-wasm/js/
+test/integration/.cache/
+test/integration/fixtures/**/Move.lock
+test/integration/fixtures/**/build/
+local-bin/
+pnpm-lock.yaml

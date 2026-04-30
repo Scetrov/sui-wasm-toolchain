@@ -1,0 +1,49 @@
+# Node / pnpm
+node_modules/
+.pnpm-store/
+.npm/
+
+# Build outputs
+dist/
+sui-move-wasm/pkg/
+sui-move-wasm/target/
+sui-move-wasm/js/
+target/
+build/
+out/
+
+# Vendored Sui workspace checkout (used by build-wasm.mjs)
+sui-move-wasm/vendor/
+sui-source/
+
+# Test caches
+test/integration/.cache/
+*.tsbuildinfo
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+# Note: .vscode/ is intentionally tracked for shared settings.
+
+# Rust
+**/*.rs.bk
+Cargo.lock.bak
+
+# WASM intermediate
+*.wasm.tmp
+
+# Python bytecode
+__pycache__/
+*.pyc

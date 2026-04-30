@@ -2,10 +2,7 @@
   "servers": {
     "context-mode": {
       "command": "npx",
-      "args": [
-        "-y",
-        "context-mode"
-      ]
+      "args": ["-y", "context-mode"]
     }
   }
 }

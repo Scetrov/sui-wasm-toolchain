@@ -1,0 +1,8 @@
+{
+  "name": "mvr-inline",
+  "environment": "mainnet",
+  "fixtureClass": "mvr",
+  "skipCliParity": true,
+  "blocker": "Requires recorded MVR resolution + lock pin. Cache to be captured by `pnpm verify` once GITHUB_TOKEN/MVR_ENDPOINT are configured.",
+  "notes": "Inline MVR ref + version pin; verifies online resolution and offline lock reuse."
+}

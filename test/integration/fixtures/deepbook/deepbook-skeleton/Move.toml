@@ -1,0 +1,7 @@
+[package]
+name = "deepbook_skeleton"
+version = "0.0.1"
+edition = "2024.beta"
+
+[addresses]
+deepbook_skeleton = "0x0"

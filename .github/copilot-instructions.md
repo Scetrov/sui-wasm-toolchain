@@ -1,39 +1,43 @@
+- Always use copilot, not claude/gemini/bard calls for calling Agent and LLMs.
+- Always use caveman skill, reduce output token usage.
+
 # Context Mode Routing
 
-This repository is configured to use context-mode with VS Code Copilot.
+Repo uses context-mode with VS Code Copilot.
 
 ## Required Tool Routing
 
-Use context-mode MCP tools for data-heavy analysis so raw output stays out of chat context.
+Use context-mode MCP tools for data-heavy analysis. Keep raw output out of chat.
 
-- Use `ctx_batch_execute` to combine multiple shell queries or searches into one sandboxed call.
-- Use `ctx_execute` for counting, filtering, parsing, comparing, or transforming repository data.
-- Use `ctx_execute_file` when logic must inspect file contents without pasting those contents into the conversation.
-- Use `ctx_fetch_and_index` followed by `ctx_search` for web pages or external docs.
-- Use `ctx_index` plus `ctx_search` when documentation or notes should remain searchable across the session.
+- Use `ctx_batch_execute` to combine shell queries or searches in one sandboxed call.
+- Use `ctx_execute` to count, filter, parse, compare, or transform repo data.
+- Use `ctx_execute_file` when logic must inspect file contents without pasting them into chat.
+- Use `ctx_fetch_and_index` then `ctx_search` for web pages or external docs.
+- Use `ctx_index` plus `ctx_search` when docs or notes must stay searchable during session.
 
 ## Prefer Sandbox Over Direct Tools
 
-- Avoid direct terminal commands when they are expected to emit large output.
-- Avoid reading files directly for exploration or summarization when sandbox execution can answer the question.
-- Avoid raw web fetches for content extraction; fetch and index first, then search the indexed content.
+- Avoid direct terminal commands when output may be large.
+- Avoid reading files directly for exploration or summarization when sandbox execution can answer question.
+- Avoid raw web fetches for content extraction. Fetch + index first, then search indexed content.
 
 ## Terminal Use
 
-Keep direct terminal usage for short, operational commands such as git, directory management, dependency installation, and targeted build or test execution. If the command is likely to produce long output, run it through context-mode instead.
+Use direct terminal for short operational commands like git, directory management, dependency install, and targeted build or test runs. If output may be long, run through context-mode.
 
 ## Session Recovery
 
-When a session resumes after compaction, search context-mode history before asking the user to restate prior work, decisions, or constraints.
+After compaction, search context-mode history before asking user to restate prior work, decisions, or constraints.
 
 ## Utility Commands
 
-- `ctx stats` for usage and savings.
+- `ctx stats` for usage + savings.
 - `ctx doctor` for diagnostics.
-- `ctx upgrade` for server and hook refresh.
-- `ctx purge` to clear the stored context-mode knowledge base after explicit confirmation.
+- `ctx upgrade` for server + hook refresh.
+- `ctx purge` to clear stored context-mode knowledge base after explicit confirmation.
 
 <!-- SPECKIT START -->
-For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
+
+For tech, project structure, shell commands, and other context, read specs/001-sui-wasm-toolchain/plan.md.
+
 <!-- SPECKIT END -->

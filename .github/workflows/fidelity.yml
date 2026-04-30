@@ -1,0 +1,124 @@
+name: fidelity
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# Mandatory parity gate per US3 and constitution principle V. The deploy workflow
+# refuses to publish unless this workflow has succeeded for the exact release
+# commit (see .github/workflows/deploy.yml).
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fidelity-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  parity:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        bundle: [lite, full]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Read pinned Sui version
+        id: pin
+        run: |
+          ver=$(jq -r .version sui-version.json)
+          sha=$(jq -r .commit  sui-version.json)
+          tag=$(jq -r .tag     sui-version.json)
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "commit=$sha"  >> "$GITHUB_OUTPUT"
+          echo "tag=$tag"     >> "$GITHUB_OUTPUT"
+
+      - name: Cache pinned Sui CLI
+        id: cli-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/sui-cli/${{ steps.pin.outputs.version }}
+          key: sui-cli-${{ steps.pin.outputs.commit }}
+
+      - name: Download pinned Sui CLI binary
+        if: steps.cli-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/sui-cli/${{ steps.pin.outputs.version }}
+          url="https://github.com/MystenLabs/sui/releases/download/${{ steps.pin.outputs.tag }}/sui-${{ steps.pin.outputs.tag }}-ubuntu-x86_64.tgz"
+          echo "Downloading $url"
+          curl -fsSL "$url" -o /tmp/sui.tgz
+          tar -C ~/.cache/sui-cli/${{ steps.pin.outputs.version }} -xzf /tmp/sui.tgz
+          chmod +x ~/.cache/sui-cli/${{ steps.pin.outputs.version }}/sui
+
+      - name: Cache pinned Sui source mirror
+        id: src-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/sui-src/${{ steps.pin.outputs.commit }}
+          key: sui-src-${{ steps.pin.outputs.commit }}
+
+      - name: Materialize pinned Sui source
+        if: steps.src-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/sui-src
+          git clone --filter=blob:none https://github.com/MystenLabs/sui \
+            ~/.cache/sui-src/${{ steps.pin.outputs.commit }}
+          git -C ~/.cache/sui-src/${{ steps.pin.outputs.commit }} checkout ${{ steps.pin.outputs.commit }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Setup Rust + wasm target
+        run: |
+          rustup toolchain install stable
+          rustup target add wasm32-unknown-unknown
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint and typecheck
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm format:check
+
+      - name: Build (matrix bundle)
+        env:
+          SUI_PINNED_COMMIT: ${{ steps.pin.outputs.commit }}
+        run: pnpm run build:js && pnpm run build:wasm ${{ matrix.bundle }}
+
+      - name: Bundle size enforcement
+        run: node scripts/check-bundle-size.mjs
+
+      - name: Run parity harness
+        env:
+          SUI_CLI: ${{ format('{0}/.cache/sui-cli/{1}/sui', github.workspace, steps.pin.outputs.version) }}
+          SUI_REPO_OVERRIDE: ${{ format('{0}/.cache/sui-src/{1}', github.workspace, steps.pin.outputs.commit) }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MVR_ENDPOINT: ${{ vars.MVR_ENDPOINT }}
+          PARITY_ARTIFACT_DIR: ${{ runner.temp }}/parity-failures
+        run: node test/integration/fidelity_test.mjs ${{ matrix.bundle }}
+
+      - name: Upload parity failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: parity-failures-${{ matrix.bundle }}
+          path: ${{ runner.temp }}/parity-failures
+          if-no-files-found: ignore

@@ -1,0 +1,6 @@
+{
+  "version": "1.68.0",
+  "commit": "16bf4d124ac5d9fbe9314552d02cfdf55e30d377",
+  "tag": "testnet-v1.68.0",
+  "notes": "Single source of truth for the pinned upstream Sui release. The 'commit' field is the immutable 40-character SHA the build, parity harness, and CI gates check out. The 'tag' field identifies the framework freeze used for mainnet pinning semantics. All other scripts, docs, and workflows MUST read from this file rather than hardcoding version literals (constitution principle II)."
+}

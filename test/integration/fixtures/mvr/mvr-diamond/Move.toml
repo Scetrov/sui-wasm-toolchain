@@ -1,0 +1,14 @@
+[package]
+name = "mvr_diamond_consumer"
+version = "0.0.1"
+edition = "2024.beta"
+
+[addresses]
+mvr_diamond_consumer = "0x0"
+
+[dependencies]
+LibA = { r.mvr = "@example/lib-a@v1.0.0" }
+LibB = { r.mvr = "@example/lib-b@v1.0.0" }
+
+[r.mvr]
+network = "mainnet"

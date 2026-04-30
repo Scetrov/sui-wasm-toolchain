@@ -1,0 +1,89 @@
+name: deploy
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish'
+        required: true
+
+# Fail-closed publish gate (US3 + constitution principle V). The job refuses to
+# publish unless the fidelity workflow has reported `success` for the exact
+# release commit being published.
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-22.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - name: Resolve release commit SHA
+        id: resolve
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            ref="refs/tags/${{ github.event.inputs.tag }}"
+          else
+            ref="${{ github.ref }}"
+          fi
+          sha=$(gh api "repos/${{ github.repository }}/git/${ref}" --jq '.object.sha // .sha')
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Verify fidelity workflow success on exact commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          sha="${{ steps.resolve.outputs.sha }}"
+          echo "Verifying fidelity success for commit $sha"
+          conclusion=$(gh api \
+            "repos/${{ github.repository }}/actions/workflows/fidelity.yml/runs?head_sha=$sha&per_page=1" \
+            --jq '.workflow_runs[0].conclusion // "missing"')
+          echo "fidelity conclusion: $conclusion"
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::Refusing to publish: fidelity workflow has not succeeded for commit $sha (got '$conclusion')."
+            exit 1
+          fi
+
+  publish:
+    needs: gate
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout exact release commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.gate.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+        with:
+          version: 9
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: pnpm publish --no-git-checks --access public

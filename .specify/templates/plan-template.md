@@ -29,9 +29,21 @@
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+_GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
 
-[Gates determined based on constitution file]
+- [ ] All Sui version, commit, and framework-freeze references come from `sui-version.json`.
+- [ ] All JavaScript dependency installation, lockfile updates, and script execution use `pnpm`.
+- [ ] All required CI, publish, and deploy automation is defined in GitHub Actions workflows under
+      `.github/workflows/`.
+- [ ] The plan explains how parity will be preserved for modules, dependency ordering, digest, and
+      `Move.lock` V4 output.
+- [ ] The plan preserves deterministic clean-checkout builds and lock-backed offline reproducibility.
+- [ ] The JS/WASM boundary is explicit: TypeScript owns resolution and lockfiles; Rust/WASM stays
+      in-memory and portable.
+- [ ] Verification work is planned for `typecheck`, `lint`, `format:check`, `build`, bundle limits,
+      fixture parity, CI gates, and required documentation updates.
+- [ ] If release behavior changes, the plan explains how automated releases create and protect release
+      tags without manual tagging steps.
 
 ## Project Structure
 
@@ -48,47 +60,43 @@ specs/[###-feature]/
 ```
 
 ### Source Code (repository root)
-<!--
-  ACTION REQUIRED: Replace the placeholder tree below with the concrete layout
-  for this feature. Delete unused options and expand the chosen structure with
-  real paths (e.g., apps/admin, packages/something). The delivered plan must
-  not include Option labels.
--->
 
 ```text
-# [REMOVE IF UNUSED] Option 1: Single project (DEFAULT)
 src/
-├── models/
-├── services/
-├── cli/
-└── lib/
+├── index.ts
+├── resolver.ts
+├── dependencyGraph.ts
+├── resolvedGraph.ts
+├── compilationDependencies.ts
+├── packageFetcher.ts
+├── fetcher.ts
+├── mvrResolver.ts
+├── lockfileGenerator.ts
+├── lockfileMigration.ts
+├── tomlParser.ts
+└── sui_move_wasm.js.d.ts
 
-tests/
-├── contract/
-├── integration/
-└── unit/
-
-# [REMOVE IF UNUSED] Option 2: Web application (when "frontend" + "backend" detected)
-backend/
+sui-move-wasm/
+├── Cargo.toml
+├── build.rs
+├── build.sh
 ├── src/
-│   ├── models/
-│   ├── services/
-│   └── api/
-└── tests/
+└── overrides/
 
-frontend/
-├── src/
-│   ├── components/
-│   ├── pages/
-│   └── services/
-└── tests/
+scripts/
+├── build-config.json
+├── build-wasm.mjs
+├── stubs/
+└── templates/
 
-# [REMOVE IF UNUSED] Option 3: Mobile + API (when "iOS/Android" detected)
-api/
-└── [same as backend above]
+test/integration/
+├── fidelity_test.mjs
+├── transactionAnalyzer.mjs
+└── fixtures/
 
-ios/ or android/
-└── [platform-specific structure: feature modules, UI flows, platform tests]
+docs/
+.github/workflows/
+local-bin/bin/
 ```
 
 **Structure Decision**: [Document the selected structure and reference the real
@@ -98,7 +106,7 @@ directories captured above]
 
 > **Fill ONLY if Constitution Check has violations that must be justified**
 
-| Violation | Why Needed | Simpler Alternative Rejected Because |
-|-----------|------------|-------------------------------------|
-| [e.g., 4th project] | [current need] | [why 3 projects insufficient] |
-| [e.g., Repository pattern] | [specific problem] | [why direct DB access insufficient] |
+| Violation                  | Why Needed         | Simpler Alternative Rejected Because |
+| -------------------------- | ------------------ | ------------------------------------ |
+| [e.g., 4th project]        | [current need]     | [why 3 projects insufficient]        |
+| [e.g., Repository pattern] | [specific problem] | [why direct DB access insufficient]  |

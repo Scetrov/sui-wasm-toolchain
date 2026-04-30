@@ -1,0 +1,13 @@
+[package]
+name = "mvr_inline_consumer"
+version = "0.0.1"
+edition = "2024.beta"
+
+[addresses]
+mvr_inline_consumer = "0x0"
+
+[dependencies]
+SuiFrens = { r.mvr = "@suifrens/core" }
+
+[r.mvr]
+network = "mainnet"

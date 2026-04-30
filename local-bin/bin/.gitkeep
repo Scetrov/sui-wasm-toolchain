@@ -1,0 +1,3 @@
+# Vendored host tools (wasm-bindgen, wasm2es6js, wasm-pack helpers) live here.
+# Tracked binaries are intentionally not committed; population is documented in
+# scripts/build-wasm.mjs and docs/v1.68.0.md.

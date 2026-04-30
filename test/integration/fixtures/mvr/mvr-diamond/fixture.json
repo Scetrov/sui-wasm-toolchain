@@ -1,0 +1,8 @@
+{
+  "name": "mvr-diamond",
+  "environment": "mainnet",
+  "fixtureClass": "mvr",
+  "skipCliParity": true,
+  "blocker": "Awaiting captured oracle for the diamond-conflict negative case. Harness should observe a clear conflict diagnostic.",
+  "notes": "Two transitive deps that both pull a different revision of the same package; expects a diamond-conflict failure rather than silent dedupe (US2 acceptance #4)."
+}

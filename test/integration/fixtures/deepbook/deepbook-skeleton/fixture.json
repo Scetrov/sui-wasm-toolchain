@@ -1,0 +1,8 @@
+{
+  "name": "deepbook-skeleton",
+  "environment": "mainnet",
+  "fixtureClass": "deepbook",
+  "skipCliParity": true,
+  "blocker": "Pending vendored deepbook source snapshot. Tracking issue: TBD before first release.",
+  "notes": "Placeholder for deepbook parity. Quarantined until the vendored deepbook source is added (constitution V allows quarantine with documented blocker)."
+}
