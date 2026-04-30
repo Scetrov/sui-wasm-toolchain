@@ -170,6 +170,9 @@ async function computeOverlayHash(pinned, config, overrideDir) {
   h.update(`commit=${pinned.commit}\n`);
   h.update(`patches=${JSON.stringify(config.patches)}\n`);
   h.update(`stubs=${JSON.stringify(config.stubs)}\n`);
+  // Include this script's own hash so changes to overlay/stub-registry logic
+  // invalidate the sentinel and force a re-overlay on the next build.
+  h.update(`build-wasm.mjs=${await sha256OfFile(__filename)}\n`);
   if (await exists(overrideDir)) {
     const files = await walkFiles(overrideDir);
     for (const f of files) {
@@ -299,27 +302,35 @@ async function copyWasmCrate(vendorDir) {
 
 async function registerStubs(vendorDir, stubs) {
   if (!stubs || stubs.length === 0) return;
-  const cargoToml = join(vendorDir, 'Cargo.toml');
-  let text = await readFile(cargoToml, 'utf8');
-  const stubLines = ['# --- BEGIN sui-wasm-toolchain stub registry (Stage 4 sub-4) ---'];
-  for (const s of stubs) {
-    const stubAbs = join(ROOT, s.stubPath);
-    stubLines.push(`${s.crate} = { path = "${stubAbs}" }`);
+  // Apply the stub registry to the OUTER root workspace and to any nested
+  // workspace manifests (e.g. external-crates/move/Cargo.toml) so that
+  // [patch.crates-io] redirects take effect regardless of which workspace
+  // resolves a given upstream member's transitive deps.
+  const targets = [join(vendorDir, 'Cargo.toml')];
+  const innerMoveWs = join(vendorDir, 'external-crates', 'move', 'Cargo.toml');
+  if (await exists(innerMoveWs)) targets.push(innerMoveWs);
+  for (const cargoToml of targets) {
+    let text = await readFile(cargoToml, 'utf8');
+    const stubLines = ['# --- BEGIN sui-wasm-toolchain stub registry (Stage 4 sub-4) ---'];
+    for (const s of stubs) {
+      const stubAbs = join(ROOT, s.stubPath);
+      stubLines.push(`${s.crate} = { path = "${stubAbs}" }`);
+    }
+    stubLines.push('# --- END sui-wasm-toolchain stub registry ---');
+    // Cargo allows only one [patch.crates-io] table per manifest. If upstream
+    // already declares one, inject our entries inside it (right after the
+    // header line) instead of appending a duplicate header.
+    const headerRe = /^\[patch\.crates-io\][^\n]*\n/m;
+    if (headerRe.test(text)) {
+      text = text.replace(headerRe, (m) => m + stubLines.join('\n') + '\n');
+    } else {
+      text = text + '\n[patch.crates-io]\n' + stubLines.join('\n') + '\n';
+    }
+    await writeFile(cargoToml, text);
+    console.log(
+      `[build-wasm] stage-4(sub-4): registered ${stubs.length} stub crate(s) via [patch.crates-io] in ${relative(ROOT, cargoToml)}`,
+    );
   }
-  stubLines.push('# --- END sui-wasm-toolchain stub registry ---');
-  // Cargo allows only one [patch.crates-io] table per manifest. If upstream
-  // already declares one, inject our entries inside it (right after the header
-  // line) instead of appending a duplicate header.
-  const headerRe = /^\[patch\.crates-io\][^\n]*\n/m;
-  if (headerRe.test(text)) {
-    text = text.replace(headerRe, (m) => m + stubLines.join('\n') + '\n');
-  } else {
-    text = text + '\n[patch.crates-io]\n' + stubLines.join('\n') + '\n';
-  }
-  await writeFile(cargoToml, text);
-  console.log(
-    `[build-wasm] stage-4(sub-4): registered ${stubs.length} stub crate(s) via [patch.crates-io]`,
-  );
 }
 
 async function applyOverlay(pinned, config, vendorDir, overlaySentinel) {
